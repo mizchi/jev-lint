@@ -198,14 +198,60 @@ await testAsync("cmd-model: native dry-run pricing is model-specific and makes n
 await testAsync("cmd-model: automatic startup uses the OpenRouter key for Jev selection and alternate-model checks", async () => {
   await project(async (requests) => {
     delete process.env.TYPESAFE_API_KEY; delete process.env.TYPESAFEAI_API_KEY;
-    const result = await cli(["--no-config", "--cache", "none", "--json", "--model", "openrouter:liquid/d1.2"], async (message) => {
-      assert.match(message, /openrouter.*liquid\/d1\.2/); assert.equal(requests.length, 0); return "approved";
+    for (const source of ["CLI", "environment"]) {
+      requests.length = 0;
+      if (source === "environment") process.env.JEV_LINT_MODEL = "openrouter:liquid/d1.2";
+      const args = ["--no-config", "--cache", "none", "--json", ...(source === "CLI" ? ["--model", "openrouter:liquid/d1.2"] : [])];
+      const result = await cli(args, async (message) => {
+        assert.match(message, /openrouter.*liquid\/d1\.2/); assert.equal(requests.length, 0); return "approved";
+      });
+      assert.equal(result.code, 0, result.log);
+      assert.deepEqual(requests, ["typesafe/jev-1.14", "liquid/d1.2"]);
+      assert.equal(result.value.introspection.usage.requests + result.value.check.spent.calls, requests.length);
+      assert.equal(result.value.introspection.model, "typesafe/jev-1.14");
+      assert.equal(result.value.check.spent.usd, 0.0001);
+    }
+  });
+});
+
+for (const source of ["CLI", "environment"]) {
+  await testAsync(`cmd-model: standalone introspection rejects unsupported ${source} models before sending requests`, async () => {
+    await project(async requests => {
+      const configurations = [
+        { name: "absent", text: null, flags: [] },
+        { name: "ignored", text: "model: openrouter:typesafe/jev-1.14\n", flags: ["--no-config"] },
+        { name: "project defaults", text: "cache: none\n", flags: [] },
+        { name: "credential hint", text: "apiKeyEnv: OPENROUTER_API_KEY\n", flags: [] },
+        { name: "invalid", text: "model: [invalid]\n", flags: [] },
+      ];
+      for (const model of ["openrouter:liquid/d1.2", "openrouter:perplexity/pplx-decider-v1.3:free"]) {
+        if (source === "environment") process.env.JEV_LINT_MODEL = model;
+        for (const config of configurations) {
+          rmSync(".jev-lint.yaml", { force: true });
+          if (config.text !== null) writeFileSync(".jev-lint.yaml", config.text);
+          for (const command of [["introspect"], ["init", "--introspect", "--output", "proposal.yml"]]) {
+            const args = [...command, "--json", ...config.flags, ...(source === "CLI" ? ["--model", model] : [])];
+            const result = await cli(args);
+            const label = `${source}, ${model}, ${config.name}, ${command.join(" ")}`;
+            assert.deepEqual(requests, [], label);
+            assert.equal(result.code, 2, `${label}: ${result.log}`);
+            assert.match(result.log, /experimental OpenRouter models.*starter selection remains on Jev/);
+            assert.ok(!existsSync("proposal.yml"), label);
+          }
+        }
+      }
     });
+  });
+}
+
+await testAsync("cmd-model: project model selection retains its starter fallback over the environment", async () => {
+  await project(async requests => {
+    process.env.JEV_LINT_MODEL = "openrouter:perplexity/pplx-decider-v1.3:free";
+    writeFileSync(".jev-lint.yaml", "model: openrouter:liquid/d1.2\n");
+    const result = await cli(["introspect", "--json"]);
     assert.equal(result.code, 0, result.log);
-    assert.deepEqual(requests, ["typesafe/jev-1.14", "liquid/d1.2"]);
-    assert.equal(result.value.introspection.usage.requests + result.value.check.spent.calls, requests.length);
-    assert.equal(result.value.introspection.model, "typesafe/jev-1.14");
-    assert.equal(result.value.check.spent.usd, 0.0001);
+    assert.deepEqual(requests, ["typesafe/jev-1.14"]);
+    assert.equal(result.value.model, "typesafe/jev-1.14");
   });
 });
 

@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
-import { applyConfig, findConfig, loadConfig, precommitRules, resolveModel, type Config } from "../config.ts";
+import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec } from "../model.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
@@ -100,15 +100,19 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
 
 /** Docs and introspection have their own inputs, but use the project's model selection. */
 export function standaloneModel(opts: Options, directory: string): string | null {
-  if (opts.config === "none") return resolveModel(opts.model);
+  return standaloneSelection(opts, directory).model;
+}
+
+function standaloneSelection(opts: Options, directory: string): ModelSelection {
+  if (opts.config === "none") return resolveModelSelection(opts.model);
   const { config, errors } = loadConfig(opts.config ?? findConfig(directory));
   if (errors.length) {
     if (opts.config) throw new Error(errors.join("\n"));
     // Introspection can propose a replacement for a malformed project config.
     // Only a valid project config can authorize its provider.
-    return resolveModel(opts.model);
+    return resolveModelSelection(opts.model);
   }
-  return resolveModel(opts.model, config);
+  return resolveModelSelection(opts.model, config);
 }
 
 function protectSettings(opts: Options): Options {
@@ -122,12 +126,13 @@ function protectSettings(opts: Options): Options {
 }
 
 export function standaloneOptions(opts: Options, directory: string, { starter = false }: { starter?: boolean } = {}): Options {
-  let model = standaloneModel(opts, directory);
+  const selection = standaloneSelection(opts, directory);
+  let model = selection.model;
   if (starter) {
     const spec = modelSpec(model, opts.baseUrl);
     if (spec.provider === "google") throw new Error("Google starter selection is not supported; use run or check with configured rules.");
     if (spec.provider === "openrouter" && spec.model !== OPENROUTER_JEV) {
-      if (opts.model !== null || model === null) throw new Error("experimental OpenRouter models are available for lint verdicts; starter selection remains on Jev");
+      if (selection.source !== "config") throw new Error("experimental OpenRouter models are available for lint verdicts; starter selection remains on Jev");
       model = `openrouter:${OPENROUTER_JEV}`;
     }
   }

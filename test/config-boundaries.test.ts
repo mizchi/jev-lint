@@ -10,6 +10,7 @@ import { test } from "./harness.ts";
 test("config-boundaries: commands cannot bypass configuration resolution", () => {
   const snippets = [
     'import { loadConfig as read } from "../config.ts";',
+    'import { resolveModelSelection as select } from "../config.ts";',
     'import { createModelClient as create } from "../model.ts";',
     'import { Jev as Client } from "../jev.ts"; const client = new Client();',
     'import * as provider from "../gemini.ts"; const client = new provider.Gemini();',

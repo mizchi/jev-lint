@@ -99,16 +99,27 @@ export interface LoadedConfig {
   warnings: string[];
 }
 
-export function resolveModel(model: string | null, config: Pick<Config, "model" | "apiKeyEnv"> = {}): string | null {
-  const selected = model ?? config.model ?? process.env.JEV_LINT_MODEL;
-  if (selected !== undefined) return selected;
+export interface ModelSelection {
+  readonly model: string | null;
+  readonly source: "option" | "config" | "environment" | "credential" | "default";
+}
+
+export function resolveModelSelection(model: string | null, config: Pick<Config, "model" | "apiKeyEnv"> = {}): ModelSelection {
+  if (model !== null) return { model, source: "option" };
+  if (config.model !== undefined) return { model: config.model, source: "config" };
+  const environment = process.env.JEV_LINT_MODEL;
+  if (environment !== undefined) return { model: environment, source: "environment" };
   if (config.apiKeyEnv === "GEMINI_API_KEY") {
-    return `google:${GEMINI_MODEL}`;
+    return { model: `google:${GEMINI_MODEL}`, source: "credential" };
   }
   if (config.apiKeyEnv === "OPENROUTER_API_KEY") {
-    return `openrouter:${OPENROUTER_JEV}`;
+    return { model: `openrouter:${OPENROUTER_JEV}`, source: "credential" };
   }
-  return null;
+  return { model: null, source: "default" };
+}
+
+export function resolveModel(model: string | null, config: Pick<Config, "model" | "apiKeyEnv"> = {}): string | null {
+  return resolveModelSelection(model, config).model;
 }
 
 /** Walk up from `from` until a config file turns up, or the root does. */
