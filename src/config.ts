@@ -535,7 +535,7 @@ export function applyConfig(
     opts.cache = config.cache === null ? "none" : config.cache;
   }
   if (config.model && unset("--model")) opts.model = config.model;
-  opts.model = modelWithKeyEnv(opts.model, config.apiKeyEnv);
+  if (unset("--model")) opts.model = modelWithKeyEnv(opts.model, config.apiKeyEnv);
   if (config.baseUrl && unset("--base-url")) opts.baseUrl = config.baseUrl;
   if (config.group && unset("--group")) opts.group = config.group;
   if (config.arm !== undefined && unset("--arm")) opts.arm = config.arm;

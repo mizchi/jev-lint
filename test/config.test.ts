@@ -16,6 +16,27 @@ const writeConfig = (dir: string, body: string): string => {
   return p;
 };
 
+test("config: explicit models take precedence over credential-based inference", () => {
+  const previous = { ...process.env };
+  try {
+    delete process.env.JEV_LINT_MODEL;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    for (const apiKeyEnv of ["GEMINI_API_KEY", "OPENROUTER_API_KEY"]) {
+      const explicit = configurable({ model: "jev-1.14.0" });
+      applyConfig(explicit, { apiKeyEnv }, new Set(["--model"]));
+      assert.equal(explicit.model, "jev-1.14.0");
+      const inferred = configurable();
+      applyConfig(inferred, { apiKeyEnv }, new Set());
+      assert.equal(inferred.model, apiKeyEnv === "GEMINI_API_KEY" ? "google:gemini-decision-1" : "openrouter:typesafe/jev-1.14");
+    }
+  } finally {
+    for (const key of ["JEV_LINT_MODEL", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]) {
+      if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
+    }
+  }
+});
+
 test("config: a valid file parses into every setting it names", () => {
   const dir = mkdtempSync(join(tmpdir(), "jev-lint-cfg-"));
   try {

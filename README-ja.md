@@ -136,7 +136,7 @@ Google AI Studio の API キーを使い、Gemini Developer API でコードを�
 
 ```sh
 export GEMINI_API_KEY='<your-api-key>'
-jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
+npx jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
 ```
 
 個別のルールを実行する `run` や、ルールを設定した `check` で使える。

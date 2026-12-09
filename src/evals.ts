@@ -37,6 +37,7 @@ import { DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
 import { isGitSubject } from "./types.ts";
 import type { CustomLanguages, Label, Labels, Rule } from "./types.ts";
 import { modelRules } from "./model.ts";
+import { GEMINI_MODEL } from "./gemini.ts";
 
 export interface EvalSuite {
   /** `lang/id` under the shipped layout, else the directory's name. */
@@ -647,7 +648,10 @@ export function unanswered(passes: EvalAnswer[][]): number {
 export async function runEval(suite: EvalSuite, opts: RunEvalOptions = {}): Promise<EvalRecord> {
   const repeat = Math.max(1, opts.repeat ?? 1);
   const { rules: original, errors } = loadSuite(suite, opts.languages ?? {});
-  const rules = modelRules(original, opts.model ?? null, opts.ruleSettings);
+  const selectedModel = opts.client
+    ? opts.client.model === GEMINI_MODEL ? `google:${GEMINI_MODEL}` : opts.client.model
+    : opts.model ?? null;
+  const rules = modelRules(original, selectedModel, opts.ruleSettings);
   if (errors.length) throw new Error(errors.join("\n"));
   // One run, `repeat` passes: the runner interleaves the passes' requests,
   // so three passes over a suite cost the wall time of one and a bit,

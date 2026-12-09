@@ -181,7 +181,7 @@ Select Google with `--model google:gemini-decision-1`:
 
 ```sh
 export GEMINI_API_KEY='<your-api-key>'
-jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
+npx jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
 ```
 
 Use `run` for a named rule or `check` with configured rules.

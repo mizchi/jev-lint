@@ -299,7 +299,8 @@ rules:
 
 With the default model setting, `apiKeyEnv: GEMINI_API_KEY` also selects Google.
 With `model: google:gemini-decision-1`, `apiKeyEnv` may name a custom environment
-variable. Store the API key in that environment variable.
+variable. Store the API key in that environment variable. For generated Git hooks,
+also export the key as `GEMINI_API_KEY` so their credential check can find it.
 
 Requests go to `https://generativelanguage.googleapis.com/v1beta/decisions`.
 The API supports yes/no, choice and score questions with text inputs.

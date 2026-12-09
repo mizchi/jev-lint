@@ -1,5 +1,5 @@
 import { Jev, JevError, fromEnv, type JevOptions } from "./jev.ts";
-import type { Question, SystemOneResponse } from "./types.ts";
+import type { Criterion, Question, SystemOneResponse } from "./types.ts";
 
 export const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions";
 export const GEMINI_MODEL = "gemini-decision-1";
@@ -7,6 +7,7 @@ export const GEMINI_USD_PER_MTOK = 0.10;
 export const GEMINI_KEY_SETUP = "Create a Gemini API key at https://aistudio.google.com/apikey, then set GEMINI_API_KEY";
 export type GeminiOptions = Omit<JevOptions, "model" | "baseUrl">;
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const criterionText = (criterion: Criterion): string => typeof criterion === "string" ? criterion : JSON.stringify(criterion);
 
 function requestBody(state: unknown, questions: Record<string, Question>) {
   return {
@@ -16,7 +17,7 @@ function requestBody(state: unknown, questions: Record<string, Question>) {
       type: question.type,
       instructions: JSON.stringify(question.instructions),
       criteria: question.type === "noul"
-        ? { true_description: question.criteria.true, false_description: question.criteria.false }
+        ? { true_description: criterionText(question.criteria.true), false_description: criterionText(question.criteria.false) }
         : question.criteria,
     }])),
   };

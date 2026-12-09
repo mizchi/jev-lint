@@ -52,6 +52,19 @@ test("gemini: selection is explicit and caches are isolated from other providers
   assert.throws(() => client({ baseUrl: "https://example.com" }), /base.url|endpoint/i);
 });
 
+await testAsync("gemini: mapping criteria preserve their meaning in string descriptions", async () => {
+  const criterion = { what: "The comment promises a value the function never returns.", examples: ["Promises null but always throws."], not_for: "Different wording with the same meaning." };
+  const c = client({ fetch: async (_url, init) => {
+    const { criteria } = JSON.parse(String(init?.body)).questions.q0;
+    for (const description of [criteria.true_description, criteria.false_description]) {
+      assert.equal(typeof description, "string");
+      for (const text of [criterion.what, ...criterion.examples, criterion.not_for]) assert.ok(description.includes(text));
+    }
+    return Response.json(response());
+  } });
+  await c.askSplitting("source", { n: { type: "noul", instructions: { task: "Check the comment." }, criteria: { true: criterion, false: criterion } } });
+});
+
 await testAsync("gemini: missing credentials never borrow another provider's key", async () => {
   const c = client({ apiKey: "", fetch: async () => { throw new Error("must not send"); } });
   assert.deepEqual((await c.askSplitting({}, {})).answers, {});
@@ -61,11 +74,15 @@ await testAsync("gemini: missing credentials never borrow another provider's key
 
 await testAsync("gemini: malformed usage and verdict envelopes cannot become successful requests", async () => {
   for (const value of [null, { ...response(), answers: [] }, { ...response(), usage: {} },
+    { ...response(), usage: { total_input_tokens: 100, total_output_tokens: 1 } },
     ...[-1, "100", 1.2].map(total_input_tokens => ({ ...response(), usage: { total_input_tokens, total_output_tokens: 0 } }))]) {
     const c = client({ fetch: async () => Response.json(value) });
     await assert.rejects(() => c.askSplitting({}, questions), /invalid/i);
     assert.equal(c.spent.calls, 0);
   }
+  const c = client({ fetch: async () => new Response("{invalid JSON") });
+  await assert.rejects(() => c.askSplitting({}, questions), /invalid JSON/i);
+  assert.equal(c.spent.calls, 0);
 });
 
 await testAsync("gemini: question limits split without losing the input or original IDs", async () => {
@@ -105,8 +122,18 @@ await testAsync("gemini: existing retry and cancellation controls cover quota fa
 });
 
 await testAsync("gemini: measured tokens settle the existing nominal cost budget", async () => {
-  const c = client({ budget: { maxUsd: 0.000015 }, fetch: async () => Response.json(response()) });
-  await c.askSplitting("source", { n: questions["lint:contradiction"]! });
-  await assert.rejects(() => c.askSplitting("source".repeat(100), questions), /budget/);
+  const small = { n: questions["lint:contradiction"]! };
+  let sends = 0;
+  const c = client({ budget: { maxUsd: 0.001 }, fetch: async () => {
+    sends++;
+    return Response.json({ ...response(), usage: { total_input_tokens: 10000, total_output_tokens: 0 } });
+  } });
+  await c.askSplitting("source", small);
+  await assert.rejects(() => c.askSplitting("source", small), /budget/);
+  assert.equal(sends, 1);
   assert.equal(c.spent.calls, 1);
+  const withinBudget = client({ budget: { maxUsd: 0.001 }, fetch: async () => Response.json(response()) });
+  await withinBudget.askSplitting("source", small);
+  await withinBudget.askSplitting("source", small);
+  assert.equal(withinBudget.spent.calls, 2);
 });
