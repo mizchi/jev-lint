@@ -140,6 +140,7 @@ npx jev-lint run typescript/fn-name-promises src --model google:gemini-decision-
 ```
 
 個別のルールを実行する `run` や、ルールを設定した `check` で使える。
+モデルごとのデフォルトの閾値とルールごとの上書きは、
 [設定方法](docs/reference.md#google-decisions-api)を参照。
 
 ## 使う

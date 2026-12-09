@@ -185,7 +185,8 @@ npx jev-lint run typescript/fn-name-promises src --model google:gemini-decision-
 ```
 
 Use `run` for a named rule or `check` with configured rules.
-See [Google configuration](docs/reference.md#google-decisions-api).
+See [Google configuration](docs/reference.md#google-decisions-api) for
+model-specific default thresholds and per-rule overrides.
 
 ## Using it
 

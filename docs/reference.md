@@ -313,14 +313,30 @@ Usage reports and budgets estimate USD from input tokens at the published paid
 rate ($0.10 per million tokens). Live reports use token counts returned by
 Google; dry runs use estimated token counts. Splitting can repeat input.
 
-Google uses calibrated default thresholds of 0.55 for
+For `google:gemini-decision-1`, the default thresholds are 0.55 for
 `typescript/fn-name-promises` and 0.26 for
 `typescript/comment-describes-declaration`. These apply to the evaluated rule
-versions in `run`, `check`, `eval` and `rules`. Explicit configuration thresholds
-and `--threshold` take precedence. The training split and recorded answers are
-in [the calibration record](../experiments/models/2026-12-google-decisions/calibration.json).
-Use `eval` to measure verdicts on representative labelled cases and `calibrate`
-to fit thresholds for your code.
+versions in `run`, `check`, `eval` and `rules`. Other rules and edited versions
+use their rule-defined thresholds.
+
+Set `at` in the configuration to choose a threshold for your project:
+
+```yaml
+model: google:gemini-decision-1
+files: [src]
+rules:
+  typescript/comment-describes-declaration: { at: 0.63 }
+```
+
+For a single invocation, use
+`--threshold typescript/comment-describes-declaration=0.63`. Command-line
+thresholds take precedence over configuration, followed by the model-specific
+default and the rule-defined threshold. Use `eval` on representative labelled
+cases and `calibrate` to select thresholds for your code.
+
+The Google defaults were selected from the training portion of a split added
+for this integration. The split and answers are in
+[the calibration record](../experiments/models/2026-12-google-decisions/calibration.json).
 
 ## Rule fields
 
