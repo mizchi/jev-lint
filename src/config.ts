@@ -24,6 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import YAML from "yaml";
 import { OPENROUTER_JEV } from "./openrouter.ts";
+import { GEMINI_MODEL } from "./gemini.ts";
 import { GROUP_MODES, LANGUAGES, SEVERITIES, STATE_ARMS } from "./types.ts";
 import { API_KEY_VARS, BASE_URL_VARS, DEFAULT_MODEL, fromEnv } from "./jev.ts";
 import type { CustomLanguage, CustomLanguages, GroupMode, Severity, StateArm } from "./types.ts";
@@ -99,6 +100,9 @@ export interface LoadedConfig {
 }
 
 export function modelWithKeyEnv(model: string | null, apiKeyEnv?: string): string | null {
+  if (apiKeyEnv === "GEMINI_API_KEY" && (model ?? process.env.JEV_LINT_MODEL ?? DEFAULT_MODEL) === DEFAULT_MODEL) {
+    return `google:${GEMINI_MODEL}`;
+  }
   if (apiKeyEnv === "OPENROUTER_API_KEY" && (model ?? process.env.JEV_LINT_MODEL ?? DEFAULT_MODEL) === DEFAULT_MODEL) {
     return `openrouter:${OPENROUTER_JEV}`;
   }
@@ -546,7 +550,7 @@ export function applyConfig(
   // the environment itself, and `apiKeyEnv` names where the key lives.
   if (config.apiKeyEnv && config.apiKeyEnv !== "OPENROUTER_API_KEY") {
     const key = fromEnv([config.apiKeyEnv]);
-    if (key) process.env[API_KEY_VARS[0]] = key;
+    if (key) process.env[(opts.model ?? process.env.JEV_LINT_MODEL)?.startsWith("google:") ? "GEMINI_API_KEY" : API_KEY_VARS[0]] = key;
   }
   if (opts.baseUrl) process.env[BASE_URL_VARS[0]] = opts.baseUrl;
 }
@@ -610,7 +614,7 @@ export function initialHook(): string {
 # the commit only on a rule with \`severity: error\`. Skip it once with
 # \`git commit --no-verify\`. A partially staged file is judged as it is on
 # disk, since the matcher reads files, not the index.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ]; then
+if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
   echo "jev-lint: no API key in the environment, skipping the review" >&2
   exit 0
 fi
@@ -649,7 +653,7 @@ export function initialPushHook(): string {
 # Judges the commits not yet on the upstream -- does each message describe
 # its diff -- prints every finding, and blocks the push only on a rule with
 # \`severity: error\`. Skip it once with \`git push --no-verify\`.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ]; then
+if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
   echo "jev-lint: no API key in the environment, skipping the commit review" >&2
   exit 0
 fi

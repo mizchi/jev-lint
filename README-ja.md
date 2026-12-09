@@ -85,7 +85,7 @@ npx jev-lint init                      # .jev-lint.yaml を書く
 npx jev-lint check src --dry-run       # 何を聞くかと値段。リクエストは飛ばない
 ```
 
-キーを読み込むのは環境変数からだけで (`OPENROUTER_API_KEY`、`TYPESAFE_API_KEY`、`TYPESAFEAI_API_KEY` のいずれか)、config ファイルからは読まない。config はバージョン管理に入るものであり、キーはそうではないから。モデルに聞かない操作はキー無しで動く。`--dry-run` は値段を出し、`jev-lint rules` は何が走るかを並べ、`jev-lint replay` は記録済みの実行を採点し直し、CI はコミット済みキャッシュからキー無しで lint できる。
+キーを読み込むのは環境変数からだけで (`GEMINI_API_KEY`、`OPENROUTER_API_KEY`、`TYPESAFE_API_KEY`、`TYPESAFEAI_API_KEY` のいずれか)、config ファイルからは読まない。config はバージョン管理に入るものであり、キーはそうではないから。モデルに聞かない操作はキー無しで動く。`--dry-run` は値段を出し、`jev-lint rules` は何が走るかを並べ、`jev-lint replay` は記録済みの実行を採点し直し、CI はコミット済みキャッシュからキー無しで lint できる。
 
 ## 推奨モデル
 
@@ -128,6 +128,20 @@ Cloudflare Clef と Clef-flash も、リポジトリを checkout して実験的
 `just clef-plan` でリクエストと費用を確認し、Cloudflare の認証情報を設定して
 `just clef-eval` で比較する。設定、記録済みの結果、同じ fixture で cutoff を
 合わせ直す場合の限界は[評価ガイド](docs/clef-evaluation.md)にある。
+
+## Google Decisions API（実験的対応）
+
+Google AI Studio の API キーを使い、`google:gemini-decision-1` を明示して検査できる。
+
+```sh
+export GEMINI_API_KEY='<your-api-key>'
+jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
+```
+
+Gemini Developer API にテキストを送る、明示指定のアダプター。
+初期ルールの自動選択や Vertex AI には対応せず、既定のモデルも変更しない。
+同梱の閾値は Google 向けには較正されていない。
+[設定と制限](docs/reference.md#google-decisions-api)を参照。
 
 ## 使う
 

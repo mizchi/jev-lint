@@ -10,7 +10,7 @@ import { testAsync } from "./harness.ts";
 
 async function project(run: (requests: string[]) => Promise<void>) {
   const previous = process.cwd(), cwd = mkdtempSync(join(tmpdir(), "jev-model-cli-")), transport = globalThis.fetch;
-  const keys = ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "JEV_LINT_MODEL"] as const;
+  const keys = ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY", "JEV_LINT_MODEL"] as const;
   const environment = keys.map((key) => [key, process.env[key]] as const), requests: string[] = [];
   try {
     mkdirSync(join(cwd, "src")); writeFileSync(join(cwd, "src/a.ts"), "export function identity(n: number) { return n; }\n");
@@ -33,6 +33,51 @@ async function project(run: (requests: string[]) => Promise<void>) {
     for (const [key, value] of environment) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 }
+
+await testAsync("cmd-model: Gemini checks honor project credentials, cache reuse and missing verdicts", async () => {
+  await project(async requests => {
+    process.env.GEMINI_API_KEY = "google-fixture";
+    writeFileSync(".jev-lint.yaml", "model: google:gemini-decision-1\napiKeyEnv: GEMINI_API_KEY\n");
+    let missing = false;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(String(url), "https://generativelanguage.googleapis.com/v1beta/decisions");
+      assert.equal(new Headers(init?.headers).get("x-goog-api-key"), "google-fixture");
+      const body = JSON.parse(String(init?.body)); requests.push(body.model);
+      return Response.json({ answers: missing ? {} : Object.fromEntries(Object.keys(body.questions).map(id => [id, { type: "noul", noul: 0.99 }])),
+        usage: { total_input_tokens: 100, total_output_tokens: 0 } });
+    };
+    const args = ["run", "typescript/fn-name-promises", "src", "--cache", "cache", "--json"];
+    const result = await cli(args);
+    assert.ok(result.value.findings.length > 0);
+    assert.equal(result.value.stats.missing, 0);
+    assert.equal(process.env.TYPESAFE_API_KEY, "jev-fixture");
+    await cli(args);
+    assert.equal(requests.length, 1);
+    assert.ok(existsSync(modelCachePath(join(process.cwd(), "cache"), "google:gemini-decision-1")!));
+    missing = true;
+    const incomplete = await cli([...args, "--force"]);
+    assert.equal(incomplete.code, 3);
+    assert.ok(incomplete.value.stats.missing > 0);
+  });
+});
+
+await testAsync("cmd-model: Gemini selection never borrows keys or automatically selects starter rules", async () => {
+  await project(async requests => {
+    const args = ["run", "typescript/fn-name-promises", "src", "--no-config", "--model", "google:gemini-decision-1", "--json"];
+    const dry = await cli([...args, "--dry-run"]);
+    assert.equal(dry.code, 0);
+    const missing = await cli(args);
+    assert.equal(missing.code, 3);
+    assert.match(JSON.stringify(missing.value), /GEMINI_API_KEY/);
+    process.env.GEMINI_API_KEY = "google-fixture";
+    for (const command of [[], ["introspect"], ["init", "--introspect"]]) {
+      const result = await cli([...command, "--no-config", "--model", "google:gemini-decision-1", "--json", "--yes"]);
+      assert.equal(result.code, 2);
+      assert.match(result.log, /starter selection|configured rules/i);
+    }
+    assert.deepEqual(requests, []);
+  });
+});
 async function cli(args: string[], confirm?: Confirm) {
   const output: string[] = [], log: string[] = [];
   const code = await main(args, { confirm, out: (text) => output.push(text), log: (text) => log.push(text) });

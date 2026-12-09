@@ -319,6 +319,22 @@ function stubNpx(code: number): string {
   return dir;
 }
 
+await testAsync("config: generated hooks run with only the Gemini API key", async () => {
+  const dir = stubNpx(1);
+  try {
+    writeFileSync(join(dir, "git"), "#!/bin/sh\necho main\n", { mode: 0o755 });
+    for (const body of [initialHook(), initialPushHook()]) {
+      const script = join(dir, "hook"); writeFileSync(script, body);
+      let status = 0;
+      try {
+        execFileSync("sh", [script], { cwd: dir, stdio: "pipe", env: { ...process.env,
+          PATH: `${dir}:${process.env.PATH}`, TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "fixture" } });
+      } catch (error: unknown) { status = (error as { status: number }).status; }
+      assert.equal(status, 1);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 /** Run a hook body with `sh`, a stub `npx` on PATH, and a key set; the exit code, without throwing. */
 function runBody(scriptPath: string, cwd: string, npxDir: string): number {
   try {

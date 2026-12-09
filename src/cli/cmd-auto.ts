@@ -56,6 +56,9 @@ export async function cmdAuto(opts: Options, context: Context, out: Log, log: Lo
     }
 
     const spec = modelSpec(opts.model);
+    if (spec.provider === "google" && !opts.dryRun && !opts.explainScope) {
+      log("Google starter selection is not supported; use run or check with configured rules."); return 2;
+    }
     const freeCommand = `npx -y jev-lint --model openrouter:${FREE_DECIDER}`;
     const guidance = [
       "Free trial: set OPENROUTER_API_KEY from https://openrouter.ai/keys, then run",

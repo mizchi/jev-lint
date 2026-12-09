@@ -124,7 +124,7 @@ npx jev-lint init                      # writes .jev-lint.yaml
 npx jev-lint check src --dry-run       # what it would ask, and the price. No request.
 ```
 
-The key is read from the environment only — `OPENROUTER_API_KEY`, `TYPESAFE_API_KEY`, or
+The key is read from the environment only — `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `TYPESAFE_API_KEY`, or
 `TYPESAFEAI_API_KEY` — and never from the config file, which belongs in
 version control and a key does not. Everything that does not ask the model
 works without one: `--dry-run` prices a run, `jev-lint rules` lists what
@@ -173,6 +173,20 @@ from a repository checkout. `just clef-plan` previews the requests and cost;
 `just clef-eval` runs the comparison with Cloudflare credentials. See the
 [evaluation guide](docs/clef-evaluation.md) for setup, recorded results and
 the limits of fitting new cutoffs on the same fixtures.
+
+## Google Decisions API (experimental)
+
+Use a Google AI Studio API key for explicit checks with `google:gemini-decision-1`:
+
+```sh
+export GEMINI_API_KEY='<your-api-key>'
+jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
+```
+
+This opt-in adapter supports text inputs through the Gemini Developer API.
+It does not select starter rules, use Vertex AI, or change the default model.
+The shipped cutoffs have not been calibrated for Google.
+See [Google configuration and limits](docs/reference.md#google-decisions-api).
 
 ## Using it
 

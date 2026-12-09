@@ -51,6 +51,7 @@ export async function cmdIntrospect(opts: Options, out: Log, log: Log, client: A
     } else {
       const requested = standaloneModel(opts, cwd);
       const spec = modelSpec(requested, opts.baseUrl);
+      if (spec.provider === "google") throw new Error("Google starter selection is not supported; use run or check with configured rules.");
       if (spec.provider === "openrouter" && spec.model !== OPENROUTER_JEV) {
         if (opts.model !== null || requested === null) throw new Error("experimental OpenRouter models are available for lint verdicts; starter selection remains on Jev");
         opts.model = `openrouter:${OPENROUTER_JEV}`;

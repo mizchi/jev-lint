@@ -143,13 +143,13 @@ answers.
 | `--show-subjects` | with `--dry-run`: list every subject with its line, node kind and captures |
 | `--format <fmt>` / `--json` / `--sarif` | `pretty`, `json`, `github`, `sarif`; `--json` is `--format json`. SARIF supports file-based check/review, scan, report and compatible replay results |
 | `--concurrency <n>` / `--batch-size <n>` | default 32 and 256; the client also paces its input tokens against the server's rate limit, see `JEV_LINT_TOKENS_PER_SECOND` |
-| `--model <id>` | Jev model (default: `jev-1.14.0`), offered through OpenRouter when `OPENROUTER_API_KEY` is set, or `openrouter:<id>` for a specific OpenRouter decision model; see [model selection](model-comparison-2026-11.md#selecting-a-model) |
+| `--model <id>` | Jev model (default: `jev-1.14.0`), offered through OpenRouter when `OPENROUTER_API_KEY` is set, `openrouter:<id>` for a specific OpenRouter decision model, or `google:gemini-decision-1` for [Google](#google-decisions-api); see [OpenRouter model selection](model-comparison-2026-11.md#selecting-a-model) |
 | `--quiet` / `--no-color` | |
 
 | `--config <path>` | config file (default: the nearest `.jev-lint.yaml`, searching upwards — any spelling of it is recognised: with or without the dot, with or without the hyphen, `.yaml` or `.yml`; two spellings in one directory are an error, exit 2, since jev-lint will not guess which is in force); `--no-config` ignores it |
 | `--base-url <url>` | the API endpoint, for a proxy or a self-hosted deployment |
 
-Environment: **`TYPESAFE_API_KEY`** (required for anything that asks), with
+Environment: **`TYPESAFE_API_KEY`** for direct Jev requests, with
 `TYPESAFEAI_API_KEY` accepted as a fallback; `TYPESAFE_BASE_URL`,
 `JEV_LINT_CACHE`, `JEV_LINT_MODEL`, `JEV_LINT_AST_GREP`; `JEV_LINT_TOKENS_PER_SECOND` and
 `JEV_LINT_TOKEN_BURST` (defaults 200000 and 1200000), the client's mirror of
@@ -283,6 +283,41 @@ everything n times, **decides on the mean**, and reports how many passes agreed:
 - **Only the asking repeats.** The matcher and the planner run once, so every
   pass sends identical states and question ids — which is what makes the
   answers comparable. It also means n passes cost n times the tokens.
+
+## Google Decisions API
+
+Select `--model google:gemini-decision-1` and set `GEMINI_API_KEY`, issued in
+[Google AI Studio](https://aistudio.google.com/apikey). A key by itself does not
+switch the default provider. For configured checks and generated Git hooks:
+
+```yaml
+model: google:gemini-decision-1
+files: [src]
+rules:
+  typescript/fn-name-promises: on
+```
+
+`apiKeyEnv: GEMINI_API_KEY` also explicitly selects Google when no other model
+is selected. With an explicit Google model, `apiKeyEnv` may name a custom
+environment variable. Keys remain in the environment, never in YAML.
+
+This text-only adapter calls the Gemini Developer API directly. The API endpoint
+is fixed; `--base-url` cannot redirect it. It supports the existing yes/no,
+choice and score questions, serializing structured state and instructions as
+text. It uses a separate Google verdict cache and the existing retry, timeout,
+cancellation and request-budget controls. No free-tier detection is performed.
+Reduce `--concurrency` when necessary; exhausted quotas remain failed requests.
+
+Usage reports and budgets estimate USD at the published paid input rate
+($0.10 per million tokens), including for free-tier accounts. This is not an
+invoice or a measured charge. Google reports input tokens, not billed USD.
+Dry-run tokens remain estimates and splitting can repeat input.
+
+Start with `run <rule> <paths>` or explicitly configured checks. Automatic starter
+selection and `introspect` are not supported with Google. Vertex AI and OAuth
+are outside this adapter. The shipped cutoffs were fitted on Jev and have not
+been recalibrated for Google. Use `eval` or `calibrate`
+with representative labelled cases before relying on Google's verdicts.
 
 ## Rule fields
 
