@@ -36,6 +36,8 @@ import { run } from "./run.ts";
 import { DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
 import { isGitSubject } from "./types.ts";
 import type { CustomLanguages, Label, Labels, Rule } from "./types.ts";
+import { modelRules } from "./model.ts";
+import { GEMINI_MODEL } from "./gemini.ts";
 
 export interface EvalSuite {
   /** `lang/id` under the shipped layout, else the directory's name. */
@@ -579,6 +581,7 @@ export function draftsChanged(record: EvalRecord, rules: Rule[]): string[] {
 }
 
 export interface RunEvalOptions {
+  ruleSettings?: Record<string, { at?: number }>;
   repeat?: number;
   cutoffs?: Record<string, number>;
   concurrency?: number;
@@ -587,6 +590,10 @@ export interface RunEvalOptions {
   /** Grammars ast-grep does not have built in: a suite of such a language cannot be scanned without one. */
   languages?: CustomLanguages;
   log?: (line: string) => void;
+}
+
+export function evaluationModel({ client, model }: Pick<RunEvalOptions, "client" | "model">): string | null {
+  return client ? client.model === GEMINI_MODEL ? `google:${GEMINI_MODEL}` : client.model : model ?? null;
 }
 
 /** Load a suite's rule file and labels. Errors are the caller's to print. */
@@ -644,7 +651,8 @@ export function unanswered(passes: EvalAnswer[][]): number {
 /** Ask the suite's rule about its cases, `repeat` times, and record it. */
 export async function runEval(suite: EvalSuite, opts: RunEvalOptions = {}): Promise<EvalRecord> {
   const repeat = Math.max(1, opts.repeat ?? 1);
-  const { rules, errors } = loadSuite(suite, opts.languages ?? {});
+  const { rules: original, errors } = loadSuite(suite, opts.languages ?? {});
+  const rules = modelRules(original, evaluationModel(opts), opts.ruleSettings);
   if (errors.length) throw new Error(errors.join("\n"));
   // One run, `repeat` passes: the runner interleaves the passes' requests,
   // so three passes over a suite cost the wall time of one and a bit,

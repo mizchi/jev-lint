@@ -725,18 +725,10 @@ export function ruleSources(base: string = process.cwd()): string[] {
   return [...(shipped ? [shipped] : []), ...(existsSync(own) ? [own] : [])];
 }
 
-/**
- * The config's `rules:` applied to what loaded: only the rules it names and
- * turns on run, with the severity, cutoff and loose floor it gives them.
- * `lang/id` names one rule; a bare `id` still names every language that has
- * it, but warns because it can silently enable another language. A qualified
- * setting wins over the bare id for that language. A name that matches no
- * loaded rule is an error -- ESLint's "definition for rule not found" --
- * since a misspelt id that ran nothing would look like a clean rule.
- */
 export function applyRuleSettings(
   rules: Rule[],
-  settings: Record<string, RuleSetting>,
+  settings: Readonly<Record<string, Readonly<Partial<RuleSetting>>>>,
+  { select = true }: { select?: boolean } = {},
 ): { rules: Rule[]; errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -744,10 +736,11 @@ export function applyRuleSettings(
   const out: Rule[] = [];
   for (const rule of rules) {
     const qualified = rule.languageDir ? `${rule.languageDir}/${rule.id}` : null;
-    const setting = (qualified && settings[qualified]) ?? settings[rule.id];
+    const setting = (qualified ? settings[qualified] : undefined) ?? settings[rule.id];
     if (qualified && settings[qualified]) used.add(qualified);
     if (settings[rule.id]) used.add(rule.id);
-    if (!setting || !setting.enabled) continue;
+    if (select && !setting?.enabled) continue;
+    if (!setting) { out.push(rule); continue; }
     out.push({
       ...rule,
       ...(setting.severity ? { severity: setting.severity } : {}),
@@ -755,7 +748,7 @@ export function applyRuleSettings(
       ...(setting.loose !== undefined ? { loose: setting.loose } : {}),
     });
   }
-  for (const name of Object.keys(settings)) {
+  for (const name of select ? Object.keys(settings) : []) {
     if (!used.has(name)) errors.push(`\`${name}\` names no loaded rule (see \`jev-lint rules\` for the ids)`);
     if (used.has(name) && !name.includes("/")) {
       const qualified = rules.filter((r) => r.id === name && r.languageDir).map((r) => `\`${r.languageDir}/${r.id}\``).sort();

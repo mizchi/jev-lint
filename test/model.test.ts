@@ -1,7 +1,27 @@
 import { strict as assert } from "node:assert";
-import { createModelClient, modelSpec, modelCachePath } from "../src/model.ts";
+import { createModelClient, modelSpec, modelCachePath, modelRules } from "../src/model.ts";
+import { readFileSync } from "node:fs";
+import { discoverEvals, loadSuite, scoreEval } from "../src/evals.ts";
+import { ruleTextHash } from "../src/rules.ts";
 import { OpenRouter } from "../src/openrouter.ts";
 import { test } from "./harness.ts";
+
+test("model: Google defaults reproduce training-only calibration and preserve custom rules", () => {
+  const data = JSON.parse(readFileSync(new URL("../experiments/models/2026-12-google-decisions/calibration.json", import.meta.url), "utf8"));
+  for (const evaluation of data.evaluations) {
+    const suite = discoverEvals([`rules/${evaluation.suite}`])[0];
+    const { rules, labels } = loadSuite(suite);
+    assert.equal(ruleTextHash(rules[0]), evaluation.draft);
+    const cases = evaluation.cases as { file: string; line: number; split: string; values: number[] }[];
+    const passes = [0, 1, 2].map(i => cases.filter(c => c.split === "train").map(c => ({ rule: rules[0].id, file: c.file, line: c.line, value: c.values[i] })));
+    const calibrated = modelRules(rules, data.model);
+    assert.equal(calibrated[0].at, scoreEval(passes, labels, rules).rules[0].fitted);
+    assert.equal(modelRules(rules, "jev-1.14.0"), rules);
+    for (const changed of [{ ...rules[0], ask: "A different question." }, { ...rules[0], at: 0.9 }, { ...rules[0], languageDir: "javascript" }]) {
+      assert.equal(modelRules([changed], data.model)[0], changed);
+    }
+  }
+});
 
 test("model: an explicit native prefix selects OpenRouter while the Jev default is preserved", () => {
   const selected = "openrouter:perplexity/pplx-decider-v1.3:free";

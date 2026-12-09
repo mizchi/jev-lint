@@ -39,7 +39,7 @@ export interface Options {
   /** True when `rules` was not given and the defaults are in use. */
   rulesAreShipped: boolean;
   /** The config's `rules:`; null when there is no config or it names none. */
-  ruleSettings: Record<string, RuleSetting> | null;
+  readonly ruleSettings: Readonly<Record<string, Readonly<RuleSetting>>> | null;
   /** The config's `languages:`: grammars ast-grep does not have built in. */
   languages: CustomLanguages;
   /** How many times to ask everything, to see which findings reproduce. */
@@ -54,7 +54,7 @@ export interface Options {
   explainSchedule: boolean;
   explain: boolean;
   loose: number | null;
-  at: Record<string, number>;
+  readonly at: Readonly<Record<string, number>>;
   deprecatedAt: boolean;
   unsureBelow: number | null;
   failOn: Severity | null;
@@ -80,7 +80,7 @@ export interface Options {
   repeat: number;
   labels: string | null;
   record: string | null;
-  model: string | null;
+  readonly model: string | null;
   force: boolean;
   dryRun: boolean;
   showMissing: boolean;
@@ -224,7 +224,7 @@ options:
       --source-sha <sha>   scan: expected HEAD (defaults to the current commit)
       --model-revision <id> scan: immutable model deployment identity for cache reuse
       --max-candidates <n> scan: limit output; omissions make the scan partial
-      --model <id>         Jev model (default: ${DEFAULT_MODEL}), or openrouter:<decision-model-id>
+      --model <id>         Jev model (default: ${DEFAULT_MODEL}), openrouter:<id>, or google:gemini-decision-1
       --force              ignore cached verdicts
       --accept             eval: run, then make that run the baseline
       --accept-last        eval: make the previous run (last.json) the baseline, no requests
@@ -281,6 +281,7 @@ environment:
   JEV_LINT_CACHE           verdict cache path ("none" to disable; --cache takes precedence)
   JEV_LINT_MODEL           override the model
   OPENROUTER_API_KEY       offer OpenRouter for default Jev; select openrouter:<id> explicitly in CI
+  GEMINI_API_KEY           Google Decisions API key; select --model google:gemini-decision-1
   JEV_LINT_AST_GREP        path to an ast-grep binary
 
   A flag beats .jev-lint.yaml, and the file beats these defaults. The API key
@@ -289,7 +290,11 @@ environment:
 `;
 
 export function parseArgs(argv: string[], { color }: { color: boolean }): Options {
-  const opts: Options = {
+  const opts: Omit<Options, "model" | "ruleSettings" | "at"> & {
+    model: string | null;
+    ruleSettings: Record<string, RuleSetting> | null;
+    at: Record<string, number>;
+  } = {
     yes: false,
     initIntrospect: false,
     introspectWrite: false,

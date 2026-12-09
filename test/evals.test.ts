@@ -7,8 +7,37 @@ import { loadRules } from "../src/rules.ts";
 import { commitFixtureSubjects } from "../src/commits.ts";
 import { noulRule, scoreRule, answer, changeRule } from "./builders.ts";
 import { test, testAsync } from "./harness.ts";
+import type { AskClient } from "../src/jev.ts";
 
 const evalRule = (id: string, at: number) => noulRule({ id, at });
+
+await testAsync("evals: supplied clients determine calibration despite ambient model selection", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jev-lint-provider-eval-"));
+  const previous = process.env.JEV_LINT_MODEL;
+  try {
+    const [suite] = discoverEvals(["rules/typescript/comment-describes-declaration"]);
+    for (const [model, ambient, at] of [
+      ["clef", "google:gemini-decision-1", 0.63],
+      ["gemini-decision-1", "jev-1.14.0", 0.26],
+    ] as const) {
+      process.env.JEV_LINT_MODEL = ambient;
+      const client: AskClient = {
+        model, servedModel: model,
+        spent: { calls: 0, inputTokens: 0, outputTokens: 0, usd: 0, ms: 0, retried: 0, splits: 0 },
+        askSplitting: async (_state, questions) => ({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "noul", noul: 0.4 }])) }),
+      };
+      for (const requested of [undefined, ambient]) {
+        const record = await runEval({ ...suite!, last: join(dir, "last.json") }, { client, model: requested });
+        assert.equal(record.model, model);
+        assert.equal(record.rules[0]!.at, at);
+        assert.equal(unanswered(record.passes), 0);
+      }
+    }
+  } finally {
+    if (previous === undefined) delete process.env.JEV_LINT_MODEL; else process.env.JEV_LINT_MODEL = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("evals: a rule directory with expect.yml is an eval suite, and neither it nor its fixtures are rules", () => {
   // The layout: rules/<lang>/<id>/rule.yml beside expect.yml, fixtures/ and

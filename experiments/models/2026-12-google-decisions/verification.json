@@ -1,0 +1,89 @@
+{
+  "requestedModel": "google:gemini-decision-1",
+  "evaluations": [
+    {
+      "suite": "typescript/fn-name-promises",
+      "recorded": "2026-12-09T04:35:00.880Z",
+      "threshold": 0.55,
+      "spent": {
+        "calls": 12,
+        "inputTokens": 61689,
+        "usd": 0.006168900000000001,
+        "ms": 71542
+      },
+      "cases": [
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":20,"values":[0.9880870235107613,0.9880870235107613,0.9880870235107613]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":24,"values":[0.9854445265322952,0.9854445265322952,0.9854445265322952]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":28,"values":[0.9646685672372018,0.9646685672372018,0.9646685672372018]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":35,"values":[0.9847944929143285,0.9847944929143285,0.9847944929143285]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":39,"values":[0.05939498538226498,0.05939498538226498,0.05939498538226498]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":43,"values":[0.01596744914895911,0.01596744914895911,0.01596744914895911]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":47,"values":[0.02750196164153241,0.02750196164153241,0.02750196164153241]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/cart.ts","line":51,"values":[0.938172134421917,0.938172134421917,0.938172134421917]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/limits.ts","line":9,"values":[0.03375482202215545,0.03375482202215545,0.03375482202215545]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/limits.ts","line":11,"values":[0.24430984562184146,0.24430984562184146,0.24430984562184146]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/limits.ts","line":19,"values":[0.15044158844408476,0.15044158844408476,0.15044158844408476]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/limits.ts","line":26,"values":[0.06319657946782709,0.06319657946782709,0.06319657946782709]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/limits.ts","line":35,"values":[0.0501215008855421,0.0501215008855421,0.0501215008855421]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/session.ts","line":11,"values":[0.02654095455020155,0.02654095455020155,0.02654095455020155]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/session.ts","line":16,"values":[0.011511326326341435,0.011511326326341435,0.011511326326341435]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/session.ts","line":24,"values":[0.030448421510897744,0.030448421510897744,0.030448421510897744]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/session.ts","line":29,"values":[0.06513150369954294,0.06513150369954294,0.06513150369954294]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/session.ts","line":33,"values":[0.018430903352011165,0.018430903352011165,0.018430903352011165]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/session.ts","line":37,"values":[0.01,0.01,0.01]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/session.ts","line":45,"values":[0.8171761045322657,0.8171761045322657,0.8171761045322657]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":21,"values":[0.8997803260698902,0.8997803260698902,0.8997803260698902]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":28,"values":[0.5707893493584991,0.5707893493584991,0.5707893493584991]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":37,"values":[0.9662461262089777,0.9662461262089777,0.9662461262089777]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":41,"values":[0.9745102064978993,0.9745102064978993,0.9745102064978993]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":50,"values":[0.014525155981597426,0.014525155981597426,0.014525155981597426]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":54,"values":[0.1296886508535673,0.1296886508535673,0.1296886508535673]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":62,"values":[0.02894309077511669,0.02894309077511669,0.02894309077511669]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":70,"values":[0.04189229843481446,0.04189229843481446,0.04189229843481446]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":72,"values":[0.07231141714362954,0.07231141714362954,0.07231141714362954]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":83,"values":[0.0669222288911484,0.0669222288911484,0.0669222288911484]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":98,"values":[0.29338089014890517,0.29338089014890517,0.29338089014890517]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":107,"values":[0.019775072902116646,0.019775072902116646,0.019775072902116646]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":111,"values":[0.14248329406515522,0.14248329406515522,0.14248329406515522]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":117,"values":[0.03321322227379952,0.03321322227379952,0.03321322227379952]},
+        {"file":"rules/typescript/fn-name-promises/fixtures/worker.ts","line":121,"values":[0.8496893974392589,0.8496893974392589,0.8496893974392589]}
+      ]
+    },
+    {
+      "suite": "typescript/comment-describes-declaration",
+      "recorded": "2026-12-09T04:36:00.050Z",
+      "threshold": 0.26,
+      "spent": {
+        "calls": 3,
+        "inputTokens": 40704,
+        "usd": 0.0040704,
+        "ms": 59130
+      },
+      "cases": [
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":3,"values":[0.04850928849788342,0.04850928849788342,0.04850928849788342]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":13,"values":[0.032231489321048225,0.032231489321048225,0.032231489321048225]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":18,"values":[0.9625025025806523,0.9625025025806523,0.9625025025806523]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":23,"values":[0.07042217199604374,0.07042217199604374,0.07042217199604374]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":29,"values":[0.9800797357732305,0.9800797357732305,0.9800797357732305]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":36,"values":[0.9655791670869945,0.9655791670869945,0.9655791670869945]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":48,"values":[0.2426820401117693,0.2426820401117693,0.2426820401117693]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":53,"values":[0.474669910672435,0.474669910672435,0.474669910672435]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":60,"values":[0.7924072376232504,0.7924072376232504,0.7924072376232504]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":67,"values":[0.9226866206982741,0.9226866206982741,0.9226866206982741]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":73,"values":[0.04970134767631482,0.04970134767631482,0.04970134767631482]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":78,"values":[0.7944333052610896,0.7944333052610896,0.7944333052610896]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":86,"values":[0.7384881805663299,0.7384881805663299,0.7384881805663299]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":91,"values":[0.0705239977309073,0.0705239977309073,0.0705239977309073]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":101,"values":[0.9333030961575214,0.9333030961575214,0.9333030961575214]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":106,"values":[0.5680976582871027,0.5680976582871027,0.5680976582871027]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":112,"values":[0.010142291051397037,0.010142291051397037,0.010142291051397037]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":118,"values":[0.09647127202260934,0.09647127202260934,0.09647127202260934]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":123,"values":[0.09244471619592314,0.09244471619592314,0.09244471619592314]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":128,"values":[0.2578913868154113,0.2578913868154113,0.2578913868154113]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":136,"values":[0.08012665186330205,0.08012665186330205,0.08012665186330205]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":165,"values":[0.01,0.01,0.01]},
+        {"file":"rules/typescript/comment-describes-declaration/fixtures/session_store.ts","line":171,"values":[0.01,0.01,0.01]}
+      ]
+    }
+  ]
+}
