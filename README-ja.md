@@ -131,17 +131,16 @@ Cloudflare Clef と Clef-flash も、リポジトリを checkout して実験的
 
 ## Google Decisions API（実験的対応）
 
-Google AI Studio の API キーを使い、`google:gemini-decision-1` を明示して検査できる。
+Google AI Studio の API キーを使い、Gemini Developer API でコードを検査できる。
+`--model google:gemini-decision-1` で Google を選ぶ。
 
 ```sh
 export GEMINI_API_KEY='<your-api-key>'
 jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
 ```
 
-Gemini Developer API にテキストを送る、明示指定のアダプター。
-初期ルールの自動選択や Vertex AI には対応せず、既定のモデルも変更しない。
-同梱の閾値は Google 向けには較正されていない。
-[設定と制限](docs/reference.md#google-decisions-api)を参照。
+個別のルールを実行する `run` や、ルールを設定した `check` で使える。
+[設定方法](docs/reference.md#google-decisions-api)を参照。
 
 ## 使う
 

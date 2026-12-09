@@ -176,17 +176,16 @@ the limits of fitting new cutoffs on the same fixtures.
 
 ## Google Decisions API (experimental)
 
-Use a Google AI Studio API key for explicit checks with `google:gemini-decision-1`:
+Use a Google AI Studio API key to check code through the Gemini Developer API.
+Select Google with `--model google:gemini-decision-1`:
 
 ```sh
 export GEMINI_API_KEY='<your-api-key>'
 jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
 ```
 
-This opt-in adapter supports text inputs through the Gemini Developer API.
-It does not select starter rules, use Vertex AI, or change the default model.
-The shipped cutoffs have not been calibrated for Google.
-See [Google configuration and limits](docs/reference.md#google-decisions-api).
+Use `run` for a named rule or `check` with configured rules.
+See [Google configuration](docs/reference.md#google-decisions-api).
 
 ## Using it
 

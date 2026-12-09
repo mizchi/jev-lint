@@ -287,8 +287,8 @@ everything n times, **decides on the mean**, and reports how many passes agreed:
 ## Google Decisions API
 
 Select `--model google:gemini-decision-1` and set `GEMINI_API_KEY`, issued in
-[Google AI Studio](https://aistudio.google.com/apikey). A key by itself does not
-switch the default provider. For configured checks and generated Git hooks:
+[Google AI Studio](https://aistudio.google.com/apikey). Use `run <rule> <paths>`
+to check a named rule. Configure `check` and generated Git hooks as follows:
 
 ```yaml
 model: google:gemini-decision-1
@@ -297,27 +297,23 @@ rules:
   typescript/fn-name-promises: on
 ```
 
-`apiKeyEnv: GEMINI_API_KEY` also explicitly selects Google when no other model
-is selected. With an explicit Google model, `apiKeyEnv` may name a custom
-environment variable. Keys remain in the environment, never in YAML.
+With the default model setting, `apiKeyEnv: GEMINI_API_KEY` also selects Google.
+With `model: google:gemini-decision-1`, `apiKeyEnv` may name a custom environment
+variable. Store the API key in that environment variable.
 
-This text-only adapter calls the Gemini Developer API directly. The API endpoint
-is fixed; `--base-url` cannot redirect it. It supports the existing yes/no,
-choice and score questions, serializing structured state and instructions as
-text. It uses a separate Google verdict cache and the existing retry, timeout,
-cancellation and request-budget controls. No free-tier detection is performed.
-Reduce `--concurrency` when necessary; exhausted quotas remain failed requests.
+Requests go to `https://generativelanguage.googleapis.com/v1beta/decisions`.
+The API supports yes/no, choice and score questions with text inputs.
+Structured state and instructions are serialized as text. Google checks use a
+separate verdict cache and the existing retry, timeout, cancellation and
+request-budget controls. Use `--concurrency` to tune parallel requests for
+your project's quota.
 
-Usage reports and budgets estimate USD at the published paid input rate
-($0.10 per million tokens), including for free-tier accounts. This is not an
-invoice or a measured charge. Google reports input tokens, not billed USD.
-Dry-run tokens remain estimates and splitting can repeat input.
+Usage reports and budgets estimate USD from input tokens at the published paid
+rate ($0.10 per million tokens). Live reports use token counts returned by
+Google; dry runs use estimated token counts. Splitting can repeat input.
 
-Start with `run <rule> <paths>` or explicitly configured checks. Automatic starter
-selection and `introspect` are not supported with Google. Vertex AI and OAuth
-are outside this adapter. The shipped cutoffs were fitted on Jev and have not
-been recalibrated for Google. Use `eval` or `calibrate`
-with representative labelled cases before relying on Google's verdicts.
+The shipped cutoffs were fitted on Jev. Use `eval` to measure Google's verdicts
+on representative labelled cases and `calibrate` to fit cutoffs for your code.
 
 ## Rule fields
 
