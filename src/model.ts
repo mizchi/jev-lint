@@ -3,6 +3,24 @@ import { extname } from "node:path";
 import { Jev, API_KEY_VARS, API_KEY_SETUP, DEFAULT_MODEL, USD_PER_MTOK, fromEnv, type JevOptions, type AskClient } from "./jev.ts";
 import { OpenRouter, OPENROUTER_MODELS, OPENROUTER_JEV, OPENROUTER_ENDPOINT, OPENROUTER_KEY_SETUP, type OpenRouterModel } from "./openrouter.ts";
 import { Gemini, GEMINI_ENDPOINT, GEMINI_MODEL, GEMINI_USD_PER_MTOK, GEMINI_KEY_SETUP } from "./gemini.ts";
+import { ruleTextHash } from "./rules.ts";
+import type { Rule } from "./types.ts";
+
+const GOOGLE_THRESHOLDS: Record<string, { draft: string; original: number; fitted: number }> = {
+  "typescript/fn-name-promises": { draft: "8315f73bf167", original: 0.55, fitted: 0.55 },
+  "typescript/comment-describes-declaration": { draft: "8e0e32a4415a", original: 0.63, fitted: 0.26 },
+};
+
+export function modelRules(rules: Rule[], model: string | null, settings: Record<string, { at?: number }> = {}): Rule[] {
+  if ((model ?? process.env.JEV_LINT_MODEL) !== `google:${GEMINI_MODEL}`) return rules;
+  return rules.map(rule => {
+    const key = `${rule.languageDir}/${rule.id}`;
+    const calibration = GOOGLE_THRESHOLDS[key];
+    if (!calibration || rule.at !== calibration.original || ruleTextHash(rule) !== calibration.draft) return rule;
+    const setting = settings[key] ?? settings[rule.id];
+    return { ...rule, at: setting?.at ?? calibration.fitted };
+  });
+}
 
 export interface ModelSpec { provider: "jev" | "openrouter" | "google"; model: string; implicitOpenRouter: boolean; inputUsdPerMillion: number; keyAvailable: boolean; setup: string }
 export function modelSpec(requested: string | null = null, baseUrl: string | null = null): ModelSpec {

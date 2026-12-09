@@ -7,6 +7,7 @@ import type { Config } from "../config.ts";
 import { isGitSubject } from "../types.ts";
 import type { Rule } from "../types.ts";
 import type { Log, Options } from "./args.ts";
+import { modelRules } from "../model.ts";
 
 /**
  * The rules a run judges with, from `-R` or the default sources, narrowed
@@ -16,7 +17,8 @@ import type { Log, Options } from "./args.ts";
  */
 export function loadOrDie(opts: Options, log: Log, baseDir: string = process.cwd(), hasConfig = false): { rules: Rule[]; errors: string[] } | null {
   const sources = opts.rules.length > 0 ? opts.rules : ruleSources(baseDir);
-  const { rules: loaded, errors, warnings } = loadRules(sources, opts.languages);
+  const { rules: original, errors, warnings } = loadRules(sources, opts.languages);
+  const loaded = modelRules(original, opts.model);
   // Loudly, always. A rule that failed to load reports nothing, which is
   // indistinguishable from a rule that found nothing wrong.
   for (const e of errors) log(`rule error: ${e}`);
@@ -87,7 +89,7 @@ export function selectForRun(command: string, opts: Options, config: Config, arg
     for (const e of picked.errors) log(`rule error: ${e}`);
     for (const w of picked.warnings) log(`rule warning: ${w}`);
     if (picked.rules.length === 0) return null;
-    rules = picked.rules;
+    rules = modelRules(picked.rules, opts.model, opts.ruleSettings ?? {});
     // The id took the first positional, so the config's `paths:` -- which
     // applies only when no positional was given -- was skipped. Without
     // this, `run <id>` scanned the whole tree while `check` scanned `paths:`.

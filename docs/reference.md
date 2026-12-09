@@ -312,8 +312,14 @@ Usage reports and budgets estimate USD from input tokens at the published paid
 rate ($0.10 per million tokens). Live reports use token counts returned by
 Google; dry runs use estimated token counts. Splitting can repeat input.
 
-The shipped cutoffs were fitted on Jev. Use `eval` to measure Google's verdicts
-on representative labelled cases and `calibrate` to fit cutoffs for your code.
+Google uses calibrated default thresholds of 0.55 for
+`typescript/fn-name-promises` and 0.26 for
+`typescript/comment-describes-declaration`. These apply to the evaluated rule
+versions in `run`, `check`, `eval` and `rules`. Explicit configuration thresholds
+and `--threshold` take precedence. The training split and recorded answers are
+in [the calibration record](../experiments/models/2026-12-google-decisions/calibration.json).
+Use `eval` to measure verdicts on representative labelled cases and `calibrate`
+to fit thresholds for your code.
 
 ## Rule fields
 

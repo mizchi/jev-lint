@@ -8,7 +8,7 @@ import { compareEvals, discoverEvals, draftsChanged, loadSuite, planEval, readEv
 import type { CaseScore, EvalDiff, EvalRecord, EvalScore, EvalSuite } from "../evals.ts";
 import type { AskClient } from "../jev.ts";
 import { ruleSources } from "../rules.ts";
-import { createModelClient, modelSpec } from "../model.ts";
+import { createModelClient, modelSpec, modelRules } from "../model.ts";
 import type { Options, Log } from "./args.ts";
 
 /**
@@ -36,7 +36,8 @@ export async function cmdEval(opts: Options, out: Log, log: Log, client: AskClie
   let missingVerdicts = false;
   const results: Array<Record<string, unknown>> = [];
   for (const suite of suites) {
-    const { rules, labels, errors } = loadSuite(suite, opts.languages);
+    const { rules: original, labels, errors } = loadSuite(suite, opts.languages);
+    const rules = modelRules(original, opts.model, opts.ruleSettings ?? {});
     for (const e of errors) log(`${suite.name}: ${e}`);
     if (errors.length > 0 || rules.length === 0) {
       failed += 1;
@@ -79,6 +80,7 @@ export async function cmdEval(opts: Options, out: Log, log: Log, client: AskClie
           cutoffs: opts.at,
           concurrency: opts.concurrency,
           model: opts.model,
+          ruleSettings: opts.ruleSettings ?? {},
           client: client ?? createModelClient({ model: opts.model, baseUrl: opts.baseUrl }),
           languages: opts.languages,
           log: (line) => {
