@@ -6,6 +6,8 @@ import { join } from "node:path";
 import YAML from "yaml";
 import type { Confirm } from "../src/cli/confirm.ts";
 import { main } from "../src/cli/main.ts";
+import { Gemini } from "../src/gemini.ts";
+import { Jev } from "../src/jev.ts";
 import { modelCachePath } from "../src/model.ts";
 import { shippedRulesPath } from "../src/rules.ts";
 import { testAsync } from "./harness.ts";
@@ -163,6 +165,44 @@ await testAsync("cmd-model: Gemini eval records and rule listings use the calibr
     assert.equal(JSON.parse(readFileSync(join(dir, "last.json"), "utf8")).rules[0].at, 0.26);
     const listing = await cli(["rules", "-R", dir, ...args]);
     assert.equal(listing.value.rules[0].cutoff, 0.26);
+  });
+});
+
+for (const provider of [
+  { name: "Google", Client: Gemini, conflicting: "jev-1.14.0", at: 0.26, decision: "flag", code: 0 },
+  { name: "Jev", Client: Jev, conflicting: "google:gemini-decision-1", at: 0.63, decision: "pass", code: 1 },
+]) await testAsync(`cmd-model: injected ${provider.name} eval uses one threshold for records and reports`, async () => {
+  await project(async () => {
+    const id = "typescript/comment-describes-declaration", dir = join("rules", id);
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    cpSync(join(shippedRulesPath()!, id, "rule.yml"), join(dir, "rule.yml"));
+    writeFileSync(join(dir, "fixtures/a.ts"), "/** Returns zero. */\nexport function getZero() { return 1; }\n");
+    writeFileSync(join(dir, "expect.yml"), "fixtures/a.ts:\n  - { line: 2, label: bad }\n");
+    const client = new provider.Client({ apiKey: "fixture", fetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, { type: "noul", noul: 0.4 }])),
+        usage: provider.name === "Google" ? { total_input_tokens: 100, total_output_tokens: 0 } : { input_tokens: 100, output_tokens: 0 } });
+    } });
+    for (const source of ["default", "environment", "option"]) {
+      if (source === "environment") process.env.JEV_LINT_MODEL = provider.conflicting;
+      else delete process.env.JEV_LINT_MODEL;
+      const modelFlags = source === "option" ? ["--model", provider.conflicting] : [];
+      for (const cutoff of [
+        { flags: [], at: provider.at, decision: provider.decision, code: provider.code },
+        { flags: ["--threshold", `${id}=0.9`], at: 0.9, decision: "pass", code: 1 },
+      ]) {
+        let output = "";
+        const code = await main(["eval", dir, "--no-config", "--repeat", "1", "--json", ...modelFlags, ...cutoff.flags],
+          { client, out: text => { output += text; }, log: () => {} });
+        const report = JSON.parse(output).suites[0];
+        const record = JSON.parse(readFileSync(join(dir, "last.json"), "utf8"));
+        assert.equal(report.unanswered, 0);
+        assert.equal(record.rules[0].at, cutoff.at);
+        assert.equal(report.score.rules[0].at, cutoff.at, `${provider.name}: ${source}`);
+        assert.deepEqual(report.score.cases.map((c: { decision: string }) => c.decision), [cutoff.decision]);
+        assert.equal(code, cutoff.code);
+      }
+    }
   });
 });
 

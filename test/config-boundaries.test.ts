@@ -11,6 +11,7 @@ test("config-boundaries: commands cannot bypass configuration resolution", () =>
   const snippets = [
     'import { loadConfig as read } from "../config.ts";',
     'import { resolveModelSelection as select } from "../config.ts";',
+    'import { bindApiKeyEnv as bind } from "../config.ts";',
     'import { createModelClient as create } from "../model.ts";',
     'import { Jev as Client } from "../jev.ts"; const client = new Client();',
     'import * as provider from "../gemini.ts"; const client = new provider.Gemini();',
@@ -43,10 +44,26 @@ test("config-boundaries: commands may forward settings and use unrelated environ
     'const next = { ...opts, paths: ["src"] };',
     'const text = "process.env.JEV_LINT_MODEL";',
     'const color = process.env.NO_COLOR;',
+    'Object.assign(opts.paths, { 0: "src" });',
+    'Object.defineProperty(opts.paths, "0", { value: "src" });',
+    'Object.assign(opts, { paths: ["src"] });',
+    'Object.defineProperty(opts, "paths", { value: ["src"] });',
   ]) assert.deepEqual(configBoundaryViolations("src/cli/main.ts", code), [], code);
   for (const path of ["src/cli/context.ts", "src/cli/args.ts"])
     assert.deepEqual(configBoundaryViolations(path, 'opts.model = "jev-1.14.0";'), []);
   assert.deepEqual(configBoundaryViolations("src/cli/context.ts", 'import { loadConfig } from "../config.ts"; const value = process.env.JEV_LINT_CACHE;'), []);
+});
+
+test("config-boundaries: object helpers cannot mutate nested protected settings", () => {
+  for (const target of ['opts.at', 'opts["at"]', 'opts.ruleSettings.rule', 'opts["ruleSettings"]["typescript/fn-name-promises"]']) {
+    for (const code of [
+      `Object.assign(${target}, { "typescript/fn-name-promises": 0.1 });`,
+      `Object.defineProperty(${target}, "severity", { value: "off" });`,
+    ]) {
+      assert.ok(configBoundaryViolations("src/cli/cmd-example.ts", code).length > 0, code);
+      assert.deepEqual(configBoundaryViolations("src/cli/context.ts", code), [], code);
+    }
+  }
 });
 
 test("config-boundaries: the lint command fails on a new bypass and passes after removal", () => {

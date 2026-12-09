@@ -592,6 +592,10 @@ export interface RunEvalOptions {
   log?: (line: string) => void;
 }
 
+export function evaluationModel({ client, model }: Pick<RunEvalOptions, "client" | "model">): string | null {
+  return client ? client.model === GEMINI_MODEL ? `google:${GEMINI_MODEL}` : client.model : model ?? null;
+}
+
 /** Load a suite's rule file and labels. Errors are the caller's to print. */
 export function loadSuite(suite: EvalSuite, languages: CustomLanguages = {}): { rules: Rule[]; labels: Labels; errors: string[] } {
   const { rules, errors } = loadRules([suite.ruleFile], languages);
@@ -648,10 +652,7 @@ export function unanswered(passes: EvalAnswer[][]): number {
 export async function runEval(suite: EvalSuite, opts: RunEvalOptions = {}): Promise<EvalRecord> {
   const repeat = Math.max(1, opts.repeat ?? 1);
   const { rules: original, errors } = loadSuite(suite, opts.languages ?? {});
-  const selectedModel = opts.client
-    ? opts.client.model === GEMINI_MODEL ? `google:${GEMINI_MODEL}` : opts.client.model
-    : opts.model ?? null;
-  const rules = modelRules(original, selectedModel, opts.ruleSettings);
+  const rules = modelRules(original, evaluationModel(opts), opts.ruleSettings);
   if (errors.length) throw new Error(errors.join("\n"));
   // One run, `repeat` passes: the runner interleaves the passes' requests,
   // so three passes over a suite cost the wall time of one and a bit,

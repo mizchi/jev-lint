@@ -558,13 +558,15 @@ export function applyConfig(
   if (config.unsureBelow !== undefined && unset("--unsure-below")) {
     opts.unsureBelow = config.unsureBelow;
   }
-  // Not a jev-lint variable, so it is set rather than read: the client reads
-  // the environment itself, and `apiKeyEnv` names where the key lives.
-  if (config.apiKeyEnv && config.apiKeyEnv !== "OPENROUTER_API_KEY") {
-    const key = fromEnv([config.apiKeyEnv]);
-    if (key) process.env[opts.model?.startsWith("google:") ? "GEMINI_API_KEY" : API_KEY_VARS[0]] = key;
-  }
+  bindApiKeyEnv(config.apiKeyEnv, opts.model);
   if (opts.baseUrl) process.env[BASE_URL_VARS[0]] = opts.baseUrl;
+}
+
+export function bindApiKeyEnv(apiKeyEnv: string | undefined, model: string | null): void {
+  if (apiKeyEnv && apiKeyEnv !== "OPENROUTER_API_KEY") {
+    const key = fromEnv([apiKeyEnv]);
+    if (key) process.env[model?.startsWith("google:") ? "GEMINI_API_KEY" : API_KEY_VARS[0]] = key;
+  }
 }
 
 /**

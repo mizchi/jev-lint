@@ -12,7 +12,7 @@ export function configBoundaryViolations(path: string, text: string): BoundaryVi
   const mutable = context || path === "src/cli/args.ts";
   const protectedFields = new Set(["model", "ruleSettings", "at"]);
   const restrictedImports: Record<string, Set<string>> = {
-    config: new Set(["loadConfig", "applyConfig", "resolveModel", "resolveModelSelection"]),
+    config: new Set(["loadConfig", "applyConfig", "bindApiKeyEnv", "resolveModel", "resolveModelSelection"]),
     model: new Set(["createModelClient"]),
   };
   const constructors = new Set<string>();
@@ -84,8 +84,9 @@ export function configBoundaryViolations(path: string, text: string): BoundaryVi
       }
       if (ts.isCallExpression(node) && name(object(node.expression)) === "Object") {
         const method = member(node.expression);
-        if (method === "assign" && node.arguments.slice(1).some(arg => !ts.isObjectLiteralExpression(arg) || arg.properties.some(p => ts.isSpreadAssignment(p) || protectedProperty(p)))
-          || method === "defineProperty" && protectedFields.has(name(node.arguments[1]) ?? "")
+        const target = node.arguments[0], protectedTarget = target !== undefined && protectedPath(target);
+        if (method === "assign" && (protectedTarget || node.arguments.slice(1).some(arg => !ts.isObjectLiteralExpression(arg) || arg.properties.some(p => ts.isSpreadAssignment(p) || protectedProperty(p))))
+          || method === "defineProperty" && (protectedTarget || protectedFields.has(name(node.arguments[1]) ?? ""))
           || method === "defineProperties") add(node, "Resolve model and rule setting overrides in cli/context.ts.");
       }
     }

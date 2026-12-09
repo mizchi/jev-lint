@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
-import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
+import { applyConfig, bindApiKeyEnv, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec } from "../model.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
@@ -103,7 +103,7 @@ export function standaloneModel(opts: Options, directory: string): string | null
   return standaloneSelection(opts, directory).model;
 }
 
-function standaloneSelection(opts: Options, directory: string): ModelSelection {
+function standaloneSelection(opts: Options, directory: string): ModelSelection & { apiKeyEnv?: string } {
   if (opts.config === "none") return resolveModelSelection(opts.model);
   const { config, errors } = loadConfig(opts.config ?? findConfig(directory));
   if (errors.length) {
@@ -112,7 +112,7 @@ function standaloneSelection(opts: Options, directory: string): ModelSelection {
     // Only a valid project config can authorize its provider.
     return resolveModelSelection(opts.model);
   }
-  return resolveModelSelection(opts.model, config);
+  return { ...resolveModelSelection(opts.model, config), apiKeyEnv: config.apiKeyEnv };
 }
 
 function protectSettings(opts: Options): Options {
@@ -136,6 +136,7 @@ export function standaloneOptions(opts: Options, directory: string, { starter = 
       model = `openrouter:${OPENROUTER_JEV}`;
     }
   }
+  bindApiKeyEnv(selection.apiKeyEnv, model);
   return protectSettings({ ...opts, model });
 }
 
