@@ -39,7 +39,7 @@ export interface Options {
   /** True when `rules` was not given and the defaults are in use. */
   rulesAreShipped: boolean;
   /** The config's `rules:`; null when there is no config or it names none. */
-  ruleSettings: Record<string, RuleSetting> | null;
+  readonly ruleSettings: Readonly<Record<string, Readonly<RuleSetting>>> | null;
   /** The config's `languages:`: grammars ast-grep does not have built in. */
   languages: CustomLanguages;
   /** How many times to ask everything, to see which findings reproduce. */
@@ -54,7 +54,7 @@ export interface Options {
   explainSchedule: boolean;
   explain: boolean;
   loose: number | null;
-  at: Record<string, number>;
+  readonly at: Readonly<Record<string, number>>;
   deprecatedAt: boolean;
   unsureBelow: number | null;
   failOn: Severity | null;
@@ -80,7 +80,7 @@ export interface Options {
   repeat: number;
   labels: string | null;
   record: string | null;
-  model: string | null;
+  readonly model: string | null;
   force: boolean;
   dryRun: boolean;
   showMissing: boolean;
@@ -290,7 +290,11 @@ environment:
 `;
 
 export function parseArgs(argv: string[], { color }: { color: boolean }): Options {
-  const opts: Options = {
+  const opts: Omit<Options, "model" | "ruleSettings" | "at"> & {
+    model: string | null;
+    ruleSettings: Record<string, RuleSetting> | null;
+    at: Record<string, number>;
+  } = {
     yes: false,
     initIntrospect: false,
     introspectWrite: false,

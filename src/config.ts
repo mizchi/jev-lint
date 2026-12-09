@@ -99,14 +99,16 @@ export interface LoadedConfig {
   warnings: string[];
 }
 
-export function modelWithKeyEnv(model: string | null, apiKeyEnv?: string): string | null {
-  if (apiKeyEnv === "GEMINI_API_KEY" && (model ?? process.env.JEV_LINT_MODEL ?? DEFAULT_MODEL) === DEFAULT_MODEL) {
+export function resolveModel(model: string | null, config: Pick<Config, "model" | "apiKeyEnv"> = {}): string | null {
+  const selected = model ?? config.model ?? process.env.JEV_LINT_MODEL;
+  if (selected !== undefined) return selected;
+  if (config.apiKeyEnv === "GEMINI_API_KEY") {
     return `google:${GEMINI_MODEL}`;
   }
-  if (apiKeyEnv === "OPENROUTER_API_KEY" && (model ?? process.env.JEV_LINT_MODEL ?? DEFAULT_MODEL) === DEFAULT_MODEL) {
+  if (config.apiKeyEnv === "OPENROUTER_API_KEY") {
     return `openrouter:${OPENROUTER_JEV}`;
   }
-  return model;
+  return null;
 }
 
 /** Walk up from `from` until a config file turns up, or the root does. */
@@ -534,8 +536,7 @@ export function applyConfig(
   if (config.cache !== undefined && unset("-c", "--cache")) {
     opts.cache = config.cache === null ? "none" : config.cache;
   }
-  if (config.model && unset("--model")) opts.model = config.model;
-  if (unset("--model")) opts.model = modelWithKeyEnv(opts.model, config.apiKeyEnv);
+  opts.model = resolveModel(explicit.has("--model") ? opts.model : null, config);
   if (config.baseUrl && unset("--base-url")) opts.baseUrl = config.baseUrl;
   if (config.group && unset("--group")) opts.group = config.group;
   if (config.arm !== undefined && unset("--arm")) opts.arm = config.arm;
@@ -550,7 +551,7 @@ export function applyConfig(
   // the environment itself, and `apiKeyEnv` names where the key lives.
   if (config.apiKeyEnv && config.apiKeyEnv !== "OPENROUTER_API_KEY") {
     const key = fromEnv([config.apiKeyEnv]);
-    if (key) process.env[(opts.model ?? process.env.JEV_LINT_MODEL)?.startsWith("google:") ? "GEMINI_API_KEY" : API_KEY_VARS[0]] = key;
+    if (key) process.env[opts.model?.startsWith("google:") ? "GEMINI_API_KEY" : API_KEY_VARS[0]] = key;
   }
   if (opts.baseUrl) process.env[BASE_URL_VARS[0]] = opts.baseUrl;
 }

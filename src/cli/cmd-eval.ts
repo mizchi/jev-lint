@@ -8,7 +8,8 @@ import { compareEvals, discoverEvals, draftsChanged, loadSuite, planEval, readEv
 import type { CaseScore, EvalDiff, EvalRecord, EvalScore, EvalSuite } from "../evals.ts";
 import type { AskClient } from "../jev.ts";
 import { ruleSources } from "../rules.ts";
-import { createModelClient, modelSpec, modelRules } from "../model.ts";
+import { modelSpec, modelRules } from "../model.ts";
+import { configuredClient } from "./context.ts";
 import type { Options, Log } from "./args.ts";
 
 /**
@@ -81,7 +82,7 @@ export async function cmdEval(opts: Options, out: Log, log: Log, client: AskClie
           concurrency: opts.concurrency,
           model: opts.model,
           ruleSettings: opts.ruleSettings ?? {},
-          client: client ?? createModelClient({ model: opts.model, baseUrl: opts.baseUrl }),
+          client: client ?? configuredClient(opts),
           languages: opts.languages,
           log: (line) => {
             if (!opts.quiet) log(line);

@@ -26,6 +26,12 @@ test("config: explicit models take precedence over credential-based inference", 
       const explicit = configurable({ model: "jev-1.14.0" });
       applyConfig(explicit, { apiKeyEnv }, new Set(["--model"]));
       assert.equal(explicit.model, "jev-1.14.0");
+      const configured = configurable();
+      applyConfig(configured, { model: "jev-1.14.0", apiKeyEnv }, new Set());
+      assert.equal(configured.model, "jev-1.14.0");
+      const overridden = configurable({ model: "jev-1.14.0" });
+      applyConfig(overridden, { model: "google:gemini-decision-1", apiKeyEnv }, new Set(["--model"]));
+      assert.equal(overridden.model, "jev-1.14.0");
       const inferred = configurable();
       applyConfig(inferred, { apiKeyEnv }, new Set());
       assert.equal(inferred.model, apiKeyEnv === "GEMINI_API_KEY" ? "google:gemini-decision-1" : "openrouter:typesafe/jev-1.14");

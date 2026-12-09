@@ -122,6 +122,20 @@ test("rules: the config's `rules:` selects and overrides, and names nothing it c
   assert.match(missing.errors[1]!, /`python\/a`/);
 });
 
+test("rules: explicit selections keep their rules while sharing namespace and zero-threshold overrides", () => {
+  const original = { ...normalizeRule({ id: "a", language: "TypeScript", rule: { kind: "x" }, ask: "a" }).rule!, languageDir: "typescript" };
+  const other = { ...original, id: "b" };
+  const settings = { a: { at: 0.8 }, "typescript/a": { enabled: false, at: 0 }, unrelated: { enabled: true } };
+  const explicit = applyRuleSettings([original, other], settings, { select: false });
+  assert.deepEqual(explicit.errors, []);
+  assert.deepEqual(explicit.rules.map(rule => rule.id), ["a", "b"]);
+  assert.equal(explicit.rules[0].at, 0);
+  assert.equal(explicit.rules[1], other);
+  const enabled = { ...settings, "typescript/a": { enabled: true, at: 0 } };
+  assert.equal(applyRuleSettings([original], enabled).rules[0].at, explicit.rules[0].at);
+  assert.deepEqual(applyRuleSettings([original], { a: { enabled: true, at: 0.8 }, "typescript/a": { enabled: true } }).rules[0].at, original.at);
+});
+
 test("rules: a rule under <lang>/<id>/rule.yml carries its language dir and may only name that dir's grammars", () => {
   // The layout convention: a path shaped `<lang>/<id>/rule.yml` under a
   // rules root gives the rule a language directory, and the directory

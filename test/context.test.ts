@@ -4,8 +4,56 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Cache, DEFAULT_CACHE_PATH } from "../src/cache.ts";
 import { parseArgs } from "../src/cli/args.ts";
-import { resolveContext } from "../src/cli/context.ts";
+import { resolveContext, standaloneModel } from "../src/cli/context.ts";
 import { test } from "./harness.ts";
+
+test("context: normal and standalone commands share model precedence", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "jev-model-context-")));
+  const previous = process.env.JEV_LINT_MODEL;
+  const config = join(dir, ".jev-lint.yaml");
+  const scenarios = [
+    { file: "jev-1.14.0", env: undefined, flag: undefined, expected: "jev-1.14.0" },
+    { file: "google:gemini-decision-1", env: "jev-1.13.0", flag: "jev-1.14.0", expected: "jev-1.14.0" },
+    { file: "jev-1.14.0", env: "google:gemini-decision-1", flag: undefined, expected: "jev-1.14.0" },
+    { file: undefined, env: "jev-1.14.0", flag: undefined, expected: "jev-1.14.0" },
+    { file: undefined, env: undefined, flag: undefined, expected: "google:gemini-decision-1" },
+  ];
+  try {
+    for (const scenario of scenarios) {
+      if (scenario.env === undefined) delete process.env.JEV_LINT_MODEL;
+      else process.env.JEV_LINT_MODEL = scenario.env;
+      writeFileSync(config, `apiKeyEnv: GEMINI_API_KEY\n${scenario.file ? `model: ${scenario.file}\n` : ""}`);
+      const args = ["--config", config, "--cache", "none", ...(scenario.flag ? ["--model", scenario.flag] : [])];
+      const opts = parseArgs(args, { color: false });
+      assert.ok(resolveContext(opts, args, () => {}));
+      assert.equal(opts.model, scenario.expected, JSON.stringify(scenario));
+      assert.equal(standaloneModel(parseArgs(args, { color: false }), dir), scenario.expected, JSON.stringify(scenario));
+    }
+  } finally {
+    if (previous === undefined) delete process.env.JEV_LINT_MODEL; else process.env.JEV_LINT_MODEL = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("context: resolved model and rule settings cannot be overwritten", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "jev-frozen-context-")));
+  try {
+    const config = join(dir, ".jev-lint.yaml");
+    writeFileSync(config, "model: google:gemini-decision-1\nrules: { typescript/fn-name-promises: { threshold: 0.9 } }\n");
+    const args = ["--config", config, "--cache", "none", "--threshold", "typescript/fn-name-promises=0.8"];
+    const opts = parseArgs(args, { color: false });
+    const context = resolveContext(opts, args, () => {});
+    assert.ok(context);
+    assert.throws(() => Object.assign(opts, { model: "jev-1.14.0" }), TypeError);
+    assert.throws(() => Object.assign(opts, { ruleSettings: {} }), TypeError);
+    assert.throws(() => Object.assign(opts.ruleSettings!["typescript/fn-name-promises"], { at: 0.1 }), TypeError);
+    assert.throws(() => Object.assign(opts.at, { "typescript/fn-name-promises": 0.1 }), TypeError);
+    context.config.rules!["typescript/fn-name-promises"].at = 0.2;
+    assert.equal(opts.ruleSettings!["typescript/fn-name-promises"].at, 0.9);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 const cases: Array<{ name: string; env?: string; config?: string; flags?: string[]; expected: string | null }> = [
   { name: "default", expected: DEFAULT_CACHE_PATH },

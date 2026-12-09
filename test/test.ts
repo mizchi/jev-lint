@@ -109,6 +109,7 @@ const files = [
   "evals",
   "retry",
   "config",
+  "config-boundaries",
   "context",
   "cost",
   "testcalls",

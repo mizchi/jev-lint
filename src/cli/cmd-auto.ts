@@ -1,13 +1,13 @@
 import { findConfig } from "../config.ts";
 import { readFileSync } from "node:fs";
 import { API_KEY_SETUP, API_KEY_VARS, fromEnv, type AskClient } from "../jev.ts";
-import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
-import { createModelClient, modelSpec } from "../model.ts";
+import { FREE_DECIDER } from "../openrouter.ts";
+import { modelSpec } from "../model.ts";
 import { prepareIntrospection, introspect, introspectionConfig, INTROSPECTION_DEFAULT_EXCLUDES, type IntrospectionReport } from "../introspection.ts";
 import { loadRules, ruleSources } from "../rules.ts";
 import { isGitSubject, type Rule } from "../types.ts";
 import type { Options, Log } from "./args.ts";
-import type { Context } from "./context.ts";
+import { automaticStarterOptions, configuredClient, type Context } from "./context.ts";
 import { cmdCheck } from "./cmd-check.ts";
 import { cmdScope } from "./cmd-scope.ts";
 import { loadOrDie } from "./select.ts";
@@ -76,7 +76,6 @@ export async function cmdAuto(opts: Options, context: Context, out: Log, log: Lo
 
     if (!client && spec.implicitOpenRouter && !opts.dryRun && !opts.explainScope) log(guidance);
     const sources = opts.rules.length ? opts.rules : ruleSources(context.baseDir);
-    const free = spec.provider === "openrouter" && spec.model === FREE_DECIDER;
     const core = new Set(["fn-name-promises", "test-name-verifies-claim", "agent-instruction-is-unclear", "agent-instructions-conflict"]);
     const load = () => {
       const loaded = loadRules(sources, opts.languages);
@@ -105,8 +104,8 @@ export async function cmdAuto(opts: Options, context: Context, out: Log, log: Lo
       return 3;
     };
     if (input.issues.length) return incomplete(`incomplete project inventory (${input.issues.map((issue) => `${issue.path}: ${issue.code}`).join(", ")})`);
-    const selectionModel = spec.provider === "openrouter" && !free ? `openrouter:${OPENROUTER_JEV}` : opts.model;
-    const selectionSpec = modelSpec(selectionModel);
+    const selection = automaticStarterOptions(opts);
+    const selectionSpec = modelSpec(selection.model);
     const unchanged = () => {
       if (opts.config !== "none" && findConfig() !== null) return false;
       const current = starterSample(roots, exclude);
@@ -118,7 +117,7 @@ export async function cmdAuto(opts: Options, context: Context, out: Log, log: Lo
     if (stopped !== null) return stopped;
     if (!unchanged()) return incomplete("project inventory or rule catalog changed during confirmation");
     const budget = { maxRequests: 8, maxInputTokens: 32000, maxUsd: 0.05, maxMs: 120000 };
-    const report = await introspect(input, { client: client ?? createModelClient({ model: selectionModel, baseUrl: spec.provider === "openrouter" ? null : opts.baseUrl,
+    const report = await introspect(input, { client: client ?? configuredClient(selection, {
       budget, beforeSend: async () => { if (!unchanged()) throw new Error("project inventory or rule catalog changed"); },
     }), snapshotCheck: unchanged });
     if (report.status !== "complete" || report.snapshotChanged) return incomplete("rule selection is incomplete or stale", report);
@@ -143,7 +142,7 @@ export async function cmdAuto(opts: Options, context: Context, out: Log, log: Lo
     let checked: unknown = null;
     const checkOut = opts.format === "json" ? (text: string) => { checked = JSON.parse(text); } : out;
     const code = await cmdCheck(rules, { paths, diffRanges: null, commitsRange: null }, { ...opts, paths, exclude: input.exclude },
-      context.cachePath, checkOut, log, client ? phaseClient(client) : createModelClient({ model: opts.model, baseUrl: opts.baseUrl,
+      context.cachePath, checkOut, log, client ? phaseClient(client) : configuredClient(opts, {
         budget: { ...budget, maxRequests: 4, maxInputTokens: 8192 },
         beforeSend: async () => {
           if (lintSample(paths).length !== paths.length || !unchanged()) throw new Error("starter lint sample changed");

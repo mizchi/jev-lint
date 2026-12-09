@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync, rmSync, ex
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import YAML from "yaml";
 import type { Confirm } from "../src/cli/confirm.ts";
 import { main } from "../src/cli/main.ts";
 import { modelCachePath } from "../src/model.ts";
@@ -84,6 +85,43 @@ async function cli(args: string[], confirm?: Confirm) {
   const code = await main(args, { confirm, out: (text) => output.push(text), log: (text) => log.push(text) });
   return { code, value: output.length ? JSON.parse(output.join("\n")) : null, log: log.join("\n") };
 }
+
+await testAsync("cmd-model: edited rules share configured thresholds across run, check and rules", async () => {
+  await project(async () => {
+    delete process.env.OPENROUTER_API_KEY;
+    process.env.GEMINI_API_KEY = "google-fixture";
+    const id = "typescript/comment-describes-declaration";
+    const directory = join("rules", id);
+    mkdirSync(directory, { recursive: true });
+    const rule = YAML.parse(readFileSync(join(shippedRulesPath()!, id, "rule.yml"), "utf8"));
+    rule.ask = "Does the comment describe its declaration?";
+    const file = join(directory, "rule.yml");
+    writeFileSync(file, YAML.stringify(rule));
+    writeFileSync("src/a.ts", "/** Returns the input. */\nexport function identity(n: number) { return n; }\n");
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, { type: "noul", noul: 0.8 }])),
+        usage: String(url).includes("googleapis") ? { total_input_tokens: 100, total_output_tokens: 0 } : { input_tokens: 100, output_tokens: 0 } });
+    };
+    for (const model of ["google:gemini-decision-1", "jev-1.14.0"]) {
+      for (const key of ["comment-describes-declaration", id]) {
+        writeFileSync(".jev-lint.yaml", YAML.stringify({ model, rules: { [key]: { threshold: 0.9 } } }));
+        for (const command of [["run", id, "src", "--file", file], ["check", "src", "-R", "rules"]]) {
+          const args = [...command, "--cache", "none", "--json"];
+          const configured = await cli(args);
+          assert.equal(configured.code, 0, `${model}: ${configured.log}`);
+          assert.equal(configured.value.findings.length, 0);
+          const overridden = await cli([...args, "--threshold", `${id}=0.7`]);
+          assert.equal(overridden.code, 1, `${model}: ${overridden.log}`);
+          assert.ok(overridden.value.findings.length > 0);
+        }
+        const listed = await cli(["rules", "-R", "rules", "--json"]);
+        assert.equal(listed.code, 0, listed.log);
+        assert.equal(listed.value.rules[0].cutoff, 0.9);
+      }
+    }
+  });
+});
 
 await testAsync("cmd-model: Gemini calibrated defaults govern checks and explicit thresholds win", async () => {
   await project(async () => {
