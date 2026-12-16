@@ -99,6 +99,7 @@ The published files include:
 - `README.md`
 - `README-ja.md`
 - `docs/model-comparison-2026-11.md`
+- `docs/model-comparison-2026-12.md`
 - `SECURITY.md`
 - `RULES.md`
 - `CHANGELOG.md`

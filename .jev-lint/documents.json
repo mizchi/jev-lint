@@ -89,6 +89,10 @@
       "path": "docs/clef-evaluation.md",
       "role": "historical"
     },
+    "gemini-history": {
+      "path": "docs/model-comparison-2026-12.md",
+      "role": "historical"
+    },
     "initialization": {
       "path": "skills/jev-lint/references/initializing-project.md",
       "role": "document"

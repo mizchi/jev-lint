@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
 import { Cache } from "../src/cache.ts";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,6 +83,37 @@ test("rules: a block rule splits text files by a header regex, and is Text only"
   assert.match(bad({ state: "graph" }), /bare|located/, "the state is bare or located: there is no graph of a text file");
   // Never reaches ast-grep.
   assert.ok(!emitRuleFile([r], ruleLanguages([r])).includes("Text"));
+});
+
+await testAsync("run: selecting Gemini in the library uses Google, its calibration and a separate cache", async () => {
+  const { run } = await import("../src/run.ts");
+  const { rules } = loadRules(["rules/typescript/comment-describes-declaration/rule.yml"]);
+  const cwd = mkdtempSync(join(tmpdir(), "jev-run-google-"));
+  const transport = globalThis.fetch;
+  const sent: string[] = [];
+  try {
+    writeFileSync(join(cwd, "a.ts"), "/** Returns zero. */\nexport function zero() { return 1; }\n");
+    globalThis.fetch = async (url, init) => {
+      sent.push(String(url));
+      const body = JSON.parse(String(init?.body));
+      return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, { type: "noul", noul: 0.4 }])),
+        usage: { total_input_tokens: 100, total_output_tokens: 0 } });
+    };
+    const options = { cwd, rules, paths: ["a.ts"], apiKey: randomUUID(), cachePath: join(cwd, "cache") };
+    const first = await run({ ...options, model: "google:gemini-decision-1" });
+    assert.deepEqual(sent, ["https://generativelanguage.googleapis.com/v1beta/decisions"]);
+    assert.equal(first.findings.length, 1);
+    const next = await run({ ...options, model: "google:gemini-decision-2" });
+    assert.equal(next.stats.missing, 0);
+    assert.equal(next.findings.length, 0);
+    assert.equal((await run({ ...options, model: "google:gemini-decision-1" })).cachedCount, 1);
+    assert.equal(sent.length, 2);
+    await assert.rejects(run({ ...options, model: "google:unknown" }), /unknown Google decisions model/);
+    assert.equal(sent.length, 2);
+  } finally {
+    globalThis.fetch = transport;
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 await testAsync("run: `exclude` keeps a path under the roots out of the subjects, and says how many", async () => {

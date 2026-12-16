@@ -37,7 +37,7 @@ import { DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
 import { isGitSubject } from "./types.ts";
 import type { CustomLanguages, Label, Labels, Rule } from "./types.ts";
 import { modelRules } from "./model.ts";
-import { GEMINI_MODEL } from "./gemini.ts";
+import { isGeminiModel } from "./gemini.ts";
 
 export interface EvalSuite {
   /** `lang/id` under the shipped layout, else the directory's name. */
@@ -593,7 +593,8 @@ export interface RunEvalOptions {
 }
 
 export function evaluationModel({ client, model }: Pick<RunEvalOptions, "client" | "model">): string | null {
-  return client ? client.model === GEMINI_MODEL ? `google:${GEMINI_MODEL}` : client.model : model ?? null;
+  if (!client) return model ?? null;
+  return isGeminiModel(client.model) ? `google:${client.model}` : client.model;
 }
 
 /** Load a suite's rule file and labels. Errors are the caller's to print. */
