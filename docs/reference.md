@@ -348,6 +348,8 @@ cases and `calibrate` to select thresholds for your code.
 The Decision 1 defaults were selected from the training portion of a split added
 for this integration. The split and answers are in
 [the calibration record](../experiments/models/2026-12-google-decisions/calibration.json).
+See the [December comparison](model-comparison-2026-12.md) for accuracy,
+request latency and cost on the shared Jev and Gemini fixtures.
 
 ## Rule fields
 
