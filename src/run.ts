@@ -16,6 +16,8 @@
  */
 import { isAbsolute, join } from "node:path";
 import { Jev, JevError, mapLimit, DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
+import { createModelClient, modelCachePath, modelRules } from "./model.ts";
+import { resolveModel } from "./config.ts";
 import { runAstGrep, buildSymbols, astGrepRuleId, ruleLanguages } from "./scan.ts";
 import { resolveSubject, widenCommentCapture } from "./state.ts";
 import { buildExplainQuestion, questionId, readAnswer, readChoice } from "./questions.ts";
@@ -327,7 +329,7 @@ export interface RunOptions {
    */
   retry?: number;
   onProgress?: ((p: { done: number; total: number; file: string }) => void) | null;
-  /** A client to ask through instead of a fresh `Jev`; for tests that fake the API. */
+  /** A caller supplying a client also owns its rule settings and cache path. */
   client?: AskClient | null;
   /**
    * After the verdicts, ask each rule's `explain` follow-up of its findings.
@@ -389,6 +391,16 @@ export async function run({
   honorSuppressions = true,
 }: RunOptions): Promise<RunResult> {
   const started = Date.now();
+  // The CLI supplies a configured client. An explicit library key without
+  // a model stays with Jev regardless of the process's provider settings.
+  if (!client) {
+    const requested = apiKey === null ? resolveModel(model) : model;
+    if (requested?.startsWith("google:")) {
+      cachePath = modelCachePath(cachePath, requested);
+      rules = modelRules(rules, requested);
+      client = createModelClient({ model: requested, apiKey, ...requestControls });
+    }
+  }
   const passes = Number.isInteger(retry) && retry > 0 ? retry : 1;
   const policy = policyRef === null ? null : resolvePolicySource(cwd, policyRef);
   if (strictCache && [strictCache.namespace, strictCache.repository, strictCache.endpoint, strictCache.model].some((v) => !v?.trim())) throw new Error("strict cache needs a tenant, repository, endpoint and model");

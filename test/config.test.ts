@@ -80,10 +80,9 @@ test("config: a valid file parses into every setting it names", () => {
       "my-rule": { enabled: true, severity: "warning" },
     });
     assert.equal(config.cache, null, "`none` disables the cache");
-    // `applyConfig` publishes `baseUrl` to the environment for the client
-    // to find; apply only the setting under test so nothing leaks past this test.
     const opts = configurable();
-    applyConfig(opts, { exclude: config.exclude }, new Set());
+    applyConfig(opts, config, new Set());
+    assert.equal(opts.baseUrl, "https://proxy.example/v1");
     assert.deepEqual(opts.exclude, ["src/fixtures"]);
     const withFlag = configurable({ exclude: ["other"] });
     applyConfig(withFlag, { exclude: config.exclude }, new Set(["--exclude"]));

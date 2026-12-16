@@ -8,6 +8,21 @@ change are in [docs/internal/findings.md](docs/internal/findings.md).
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-17
+
+### Google Gemini Decision support
+
+- Use `google:gemini-decision-1` or `google:gemini-decision-2` with the CLI
+  or the JavaScript `run()` API. Set `GEMINI_API_KEY` and select the model
+  explicitly to send matching code to Google. Jev remains the default.
+  Thanks to @Itto1992 for the [initial integration](https://github.com/mizchi/jev-lint/pull/35).
+- Keep credentials and cached verdicts separate across providers and models.
+  Decision 1 uses calibrated thresholds for two TypeScript rules. Decision 2
+  uses the rule thresholds. Both support explicit cutoff overrides.
+- See the [Google setup guide](https://github.com/mizchi/jev-lint/blob/v0.11.0/docs/reference.md#google-decisions-api)
+  and the [December comparison](https://github.com/mizchi/jev-lint/blob/v0.11.0/docs/model-comparison-2026-12.md)
+  for accuracy, HTTP latency and cost on the labelled fixtures.
+
 ## 0.10.0 — 2026-11-22
 
 ### Breaking: recorded answers move to judgment ledgers

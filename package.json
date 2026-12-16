@@ -1,6 +1,6 @@
 {
   "name": "jev-lint",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "A natural-language linter: ast-grep picks the code, a sentence you write is the rule, and Jev returns the verdict",
   "keywords": [
     "lint",
@@ -125,6 +125,7 @@
     "README.md",
     "README-ja.md",
     "docs/model-comparison-2026-11.md",
+    "docs/model-comparison-2026-12.md",
     "SECURITY.md",
     "RULES.md",
     "CHANGELOG.md",

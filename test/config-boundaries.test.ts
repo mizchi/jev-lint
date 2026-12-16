@@ -11,7 +11,7 @@ test("config-boundaries: commands cannot bypass configuration resolution", () =>
   const snippets = [
     'import { loadConfig as read } from "../config.ts";',
     'import { resolveModelSelection as select } from "../config.ts";',
-    'import { bindApiKeyEnv as bind } from "../config.ts";',
+    'opts.apiKeyEnv = "MY_KEY";',
     'import { createModelClient as create } from "../model.ts";',
     'import { Jev as Client } from "../jev.ts"; const client = new Client();',
     'import * as provider from "../gemini.ts"; const client = new provider.Gemini();',

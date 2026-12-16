@@ -10,9 +10,9 @@ export function configBoundaryViolations(path: string, text: string): BoundaryVi
   const violations: BoundaryViolation[] = [];
   const context = path === "src/cli/context.ts";
   const mutable = context || path === "src/cli/args.ts";
-  const protectedFields = new Set(["model", "ruleSettings", "at"]);
+  const protectedFields = new Set(["model", "apiKeyEnv", "ruleSettings", "at"]);
   const restrictedImports: Record<string, Set<string>> = {
-    config: new Set(["loadConfig", "applyConfig", "bindApiKeyEnv", "resolveModel", "resolveModelSelection"]),
+    config: new Set(["loadConfig", "applyConfig", "resolveModel", "resolveModelSelection"]),
     model: new Set(["createModelClient"]),
   };
   const constructors = new Set<string>();

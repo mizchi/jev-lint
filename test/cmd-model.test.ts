@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync, rmSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import { testAsync } from "./harness.ts";
 
 async function project(run: (requests: string[]) => Promise<void>) {
   const previous = process.cwd(), cwd = mkdtempSync(join(tmpdir(), "jev-model-cli-")), transport = globalThis.fetch;
-  const keys = ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY", "JEV_LINT_MODEL"] as const;
+  const keys = ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY", "JEV_LINT_MODEL", "JEV_TEST_GOOGLE_KEY"] as const;
   const environment = keys.map((key) => [key, process.env[key]] as const), requests: string[] = [];
   try {
     mkdirSync(join(cwd, "src")); writeFileSync(join(cwd, "src/a.ts"), "export function identity(n: number) { return n; }\n");
@@ -62,6 +63,42 @@ await testAsync("cmd-model: Gemini checks honor project credentials, cache reuse
     const incomplete = await cli([...args, "--force"]);
     assert.equal(incomplete.code, 3);
     assert.ok(incomplete.value.stats.missing > 0);
+  });
+});
+
+await testAsync("cmd-model: Gemini and Jev use only their own credentials after a model override", async () => {
+  await project(async () => {
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.TYPESAFEAI_API_KEY;
+    const args = ["run", "typescript/fn-name-promises", "src", "--cache", "none", "--json", "--model"];
+    let sent = 0;
+    globalThis.fetch = async () => { sent++; return new Response(null, { status: 401 }); };
+    for (const [configured, variable, selected, missing] of [
+      ["google:gemini-decision-1", "GEMINI_API_KEY", "jev-1.14.0", "TYPESAFE_API_KEY"],
+      ["google:gemini-decision-1", "JEV_TEST_GOOGLE_KEY", "jev-1.14.0", "TYPESAFE_API_KEY"],
+      ["jev-1.14.0", "TYPESAFE_API_KEY", "google:gemini-decision-1", "GEMINI_API_KEY"],
+    ]) {
+      writeFileSync(".jev-lint.yaml", `model: ${configured}\napiKeyEnv: ${variable}\n`);
+      process.env[variable] = randomUUID();
+      delete process.env[missing];
+      const result = await cli([...args, selected]);
+      assert.equal(result.code, 3);
+      assert.equal(sent, 0, `${variable} must stay with ${configured}`);
+      assert.match(JSON.stringify(result.value), new RegExp(missing));
+    }
+  });
+});
+
+await testAsync("cmd-model: Gemini custom keys are scoped to a single command, including doctor", async () => {
+  await project(async () => {
+    delete process.env.GEMINI_API_KEY;
+    process.env.JEV_TEST_GOOGLE_KEY = randomUUID();
+    writeFileSync(".jev-lint.yaml", "model: google:gemini-decision-1\napiKeyEnv: JEV_TEST_GOOGLE_KEY\nrules: { typescript/fn-name-promises: on }\n");
+    const doctor = await cli(["doctor", "--json"]);
+    assert.equal(doctor.code, 0, doctor.log);
+    const missing = await cli(["run", "typescript/fn-name-promises", "src", "--no-config", "--cache", "none", "--json", "--model", "google:gemini-decision-1"]);
+    assert.equal(missing.code, 3);
+    assert.match(JSON.stringify(missing.value), /GEMINI_API_KEY/);
   });
 });
 
@@ -162,9 +199,32 @@ await testAsync("cmd-model: Gemini eval records and rule listings use the calibr
     const args = ["--no-config", "--model", "google:gemini-decision-1", "--json"];
     const evaluation = await cli(["eval", dir, "--repeat", "1", ...args]);
     assert.equal(evaluation.value.suites[0].score.rules[0].at, 0.26);
-    assert.equal(JSON.parse(readFileSync(join(dir, "last.json"), "utf8")).rules[0].at, 0.26);
+    const record = JSON.parse(readFileSync(join(dir, "last.json"), "utf8"));
+    assert.equal(record.rules[0].at, 0.26);
+    assert.equal(record.model, "gemini-decision-1");
     const listing = await cli(["rules", "-R", dir, ...args]);
     assert.equal(listing.value.rules[0].cutoff, 0.26);
+  });
+});
+
+await testAsync("cmd-model: Gemini Decision 2 uses its own cache and the rule's original threshold", async () => {
+  await project(async requests => {
+    process.env.GEMINI_API_KEY = randomUUID();
+    writeFileSync("src/a.ts", "/** Returns the input. */\nexport function identity(n: number) { return n; }\n");
+    globalThis.fetch = async (url, init) => {
+      assert.equal(String(url), "https://generativelanguage.googleapis.com/v1beta/decisions");
+      const body = JSON.parse(String(init?.body));
+      requests.push(body.model);
+      return Response.json({ answers: { q0: { type: "noul", noul: 0.4 } },
+        usage: { total_input_tokens: 100, total_output_tokens: 0 } });
+    };
+    const args = ["run", "typescript/comment-describes-declaration", "src", "--cache", "cache", "--json", "--model"];
+    assert.equal((await cli([...args, "google:gemini-decision-1"])).code, 1);
+    const second = await cli([...args, "google:gemini-decision-2", "--record", "record.json"]);
+    assert.equal(second.code, 0, second.log);
+    assert.equal(JSON.parse(readFileSync("record.json", "utf8")).model, "gemini-decision-2");
+    assert.equal((await cli([...args, "google:gemini-decision-2"])).code, 0);
+    assert.deepEqual(requests, ["gemini-decision-1", "gemini-decision-2"]);
   });
 });
 

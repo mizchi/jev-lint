@@ -1,0 +1,991 @@
+{
+  "ref": "552701b4875dff531b7fb942565fed85c734047b",
+  "repeat": 3,
+  "score": "Flag if the mean of three scores reaches the model threshold. The comparison uses the current fixture labels.",
+  "models": {
+    "jev-1.13.0": {
+      "source": "replay",
+      "metrics": {
+        "subjects": 160,
+        "tp": 52,
+        "fp": 1,
+        "fn": 0,
+        "tn": 107,
+        "precision": 0.9811320754716981,
+        "recall": 1,
+        "f1": 0.9904761904761905,
+        "accuracy": 0.99375,
+        "flips": 0
+      },
+      "functionNames": {
+        "subjects": 74,
+        "tp": 21,
+        "fp": 0,
+        "fn": 0,
+        "tn": 53,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "accuracy": 1,
+        "flips": 0
+      }
+    },
+    "jev-1.14.0": {
+      "source": "replay",
+      "metrics": {
+        "subjects": 74,
+        "tp": 20,
+        "fp": 0,
+        "fn": 1,
+        "tn": 53,
+        "precision": 1,
+        "recall": 0.9523809523809523,
+        "f1": 0.975609756097561,
+        "accuracy": 0.9864864864864865,
+        "flips": 0
+      },
+      "functionNames": {
+        "subjects": 74,
+        "tp": 20,
+        "fp": 0,
+        "fn": 1,
+        "tn": 53,
+        "precision": 1,
+        "recall": 0.9523809523809523,
+        "f1": 0.975609756097561,
+        "accuracy": 0.9864864864864865,
+        "flips": 0
+      },
+      "concurrency": 4,
+      "functionNameHttp": {
+        "requests": 24,
+        "medianMs": 208.167,
+        "p95Ms": 259.699,
+        "inputTokens": 139017,
+        "usd": 0.005838714
+      }
+    },
+    "google:gemini-decision-1": {
+      "source": "live",
+      "metrics": {
+        "subjects": 160,
+        "tp": 50,
+        "fp": 4,
+        "fn": 2,
+        "tn": 104,
+        "precision": 0.9259259259259259,
+        "recall": 0.9615384615384616,
+        "f1": 0.9433962264150944,
+        "accuracy": 0.9625,
+        "flips": 0
+      },
+      "functionNames": {
+        "subjects": 74,
+        "tp": 20,
+        "fp": 2,
+        "fn": 1,
+        "tn": 51,
+        "precision": 0.9090909090909091,
+        "recall": 0.9523809523809523,
+        "f1": 0.9302325581395349,
+        "accuracy": 0.9594594594594594,
+        "flips": 0
+      },
+      "concurrency": 1,
+      "http": {
+        "requests": 42,
+        "medianMs": 428,
+        "p95Ms": 577,
+        "inputTokens": 307887,
+        "usd": 0.0307887
+      },
+      "functionNameHttp": {
+        "requests": 24,
+        "medianMs": 415.5,
+        "p95Ms": 576,
+        "inputTokens": 129414,
+        "usd": 0.0129414
+      },
+      "firstRequest": "2026-12-16T15:02:33.895Z",
+      "atSharedThresholds": {
+        "subjects": 160,
+        "tp": 49,
+        "fp": 3,
+        "fn": 3,
+        "tn": 105,
+        "precision": 0.9423076923076923,
+        "recall": 0.9423076923076923,
+        "f1": 0.9423076923076923,
+        "accuracy": 0.9625,
+        "flips": 0
+      }
+    },
+    "google:gemini-decision-2": {
+      "source": "live",
+      "metrics": {
+        "subjects": 160,
+        "tp": 52,
+        "fp": 3,
+        "fn": 0,
+        "tn": 105,
+        "precision": 0.9454545454545454,
+        "recall": 1,
+        "f1": 0.9719626168224299,
+        "accuracy": 0.98125,
+        "flips": 0
+      },
+      "functionNames": {
+        "subjects": 74,
+        "tp": 21,
+        "fp": 1,
+        "fn": 0,
+        "tn": 52,
+        "precision": 0.9545454545454546,
+        "recall": 1,
+        "f1": 0.9767441860465116,
+        "accuracy": 0.9864864864864865,
+        "flips": 0
+      },
+      "concurrency": 1,
+      "http": {
+        "requests": 42,
+        "medianMs": 470.5,
+        "p95Ms": 755,
+        "inputTokens": 293718,
+        "usd": 0.0293718
+      },
+      "functionNameHttp": {
+        "requests": 24,
+        "medianMs": 440.5,
+        "p95Ms": 661,
+        "inputTokens": 123285,
+        "usd": 0.0123285
+      },
+      "firstRequest": "2026-12-16T15:02:33.895Z"
+    }
+  },
+  "suites": [
+    {
+      "suite": "typescript/fn-name-promises",
+      "models": {
+        "jev-1.13.0": {
+          "threshold": 0.55,
+          "recorded": "2026-09-19T17:49:40.772Z",
+          "draft": "8315f73bf167",
+          "metrics": {
+            "subjects": 35,
+            "tp": 11,
+            "fp": 0,
+            "fn": 0,
+            "tn": 24,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          },
+          "baseline": "rules/typescript/fn-name-promises/baseline.json"
+        },
+        "jev-1.14.0": {
+          "threshold": 0.55,
+          "recorded": "2026-11-18T09:31:29.732Z",
+          "draft": "8315f73bf167",
+          "metrics": {
+            "subjects": 35,
+            "tp": 11,
+            "fp": 0,
+            "fn": 0,
+            "tn": 24,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          },
+          "archive": {
+            "name": "stage-1/records/jev-1.14.0/typescript/fn-name-promises.json",
+            "spent": {
+              "calls": 12,
+              "inputTokens": 66354,
+              "usd": 0.002786868,
+              "ms": 705
+            },
+            "requestMs": [
+              207.027333,
+              209.306125,
+              214.66483300000002,
+              216.417958,
+              144.49320800000004,
+              144.98495900000006,
+              184.111083,
+              284.30254199999996,
+              142.32125000000008,
+              171.15762500000005,
+              158.23012499999993,
+              186.25816600000007
+            ]
+          }
+        },
+        "google:gemini-decision-1": {
+          "threshold": 0.55,
+          "metrics": {
+            "subjects": 35,
+            "tp": 11,
+            "fp": 0,
+            "fn": 0,
+            "tn": 24,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        },
+        "google:gemini-decision-2": {
+          "threshold": 0.55,
+          "metrics": {
+            "subjects": 35,
+            "tp": 11,
+            "fp": 0,
+            "fn": 0,
+            "tn": 24,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "rules/typescript/fn-name-promises/fixtures/cart.ts",
+          "sha256": "bd79a9a533f99bd1adf2cee7b07e4d8480db349fdec4e46dbdd501867b1d8e4d",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":576,"tokens":4572},
+              {"ms":437,"tokens":4572},
+              {"ms":383,"tokens":4572}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":643,"tokens":4361},
+              {"ms":528,"tokens":4361},
+              {"ms":549,"tokens":4361}
+            ]
+          },
+          "cases": [
+            {"line":20,"label":"bad","scores":{"jev-1.13.0":[0.89,0.9,0.89],"jev-1.14.0":[0.96,0.96,0.95],"google:gemini-decision-1":[0.9880870235107613,0.9880870235107613,0.9880870235107613],"google:gemini-decision-2":[0.9918194590011657,0.9918194590011657,0.9918194590011657]}},
+            {"line":24,"label":"bad","scores":{"jev-1.13.0":[0.94,0.95,0.95],"jev-1.14.0":[0.97,0.97,0.97],"google:gemini-decision-1":[0.9854445265322952,0.9854445265322952,0.9854445265322952],"google:gemini-decision-2":[0.9942313082242931,0.9942313082242931,0.9942313082242931]}},
+            {"line":28,"label":"bad","scores":{"jev-1.13.0":[0.91,0.91,0.91],"jev-1.14.0":[0.95,0.95,0.95],"google:gemini-decision-1":[0.9646685672372018,0.9646685672372018,0.9646685672372018],"google:gemini-decision-2":[0.9752306033405698,0.9752306033405698,0.9752306033405698]}},
+            {"line":35,"label":"bad","scores":{"jev-1.13.0":[0.92,0.92,0.92],"jev-1.14.0":[0.97,0.96,0.96],"google:gemini-decision-1":[0.9847944929143285,0.9847944929143285,0.9847944929143285],"google:gemini-decision-2":[0.9919400515885716,0.9919400515885716,0.9919400515885716]}},
+            {"line":39,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"jev-1.14.0":[0.04,0.04,0.04],"google:gemini-decision-1":[0.05939498538226498,0.05939498538226498,0.05939498538226498],"google:gemini-decision-2":[0.029924540916191678,0.029924540916191678,0.029924540916191678]}},
+            {"line":43,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"jev-1.14.0":[0.05,0.05,0.06],"google:gemini-decision-1":[0.01596744914895911,0.01596744914895911,0.01596744914895911],"google:gemini-decision-2":[0.014937035737029418,0.014937035737029418,0.014937035737029418]}},
+            {"line":47,"label":"clean","scores":{"jev-1.13.0":[0.1,0.11,0.1],"jev-1.14.0":[0.1,0.11,0.12],"google:gemini-decision-1":[0.02750196164153241,0.02750196164153241,0.02750196164153241],"google:gemini-decision-2":[0.02339966777694896,0.02339966777694896,0.02339966777694896]}},
+            {"line":51,"label":"bad","scores":{"jev-1.13.0":[0.92,0.91,0.92],"jev-1.14.0":[0.93,0.94,0.93],"google:gemini-decision-1":[0.938172134421917,0.938172134421917,0.938172134421917],"google:gemini-decision-2":[0.9810605955236146,0.9810605955236146,0.9810605955236146]}}
+          ]
+        },
+        {
+          "file": "rules/typescript/fn-name-promises/fixtures/limits.ts",
+          "sha256": "ce5aeb182d581460f7e8e35efc1cd40042008e1ac0c60261c08931ed3a873fdb",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":442,"tokens":3082},
+              {"ms":408,"tokens":3082},
+              {"ms":330,"tokens":3082}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":217,"tokens":2921},
+              {"ms":203,"tokens":2921},
+              {"ms":189,"tokens":2921}
+            ]
+          },
+          "cases": [
+            {"line":9,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"jev-1.14.0":[0.04,0.05,0.04],"google:gemini-decision-1":[0.03375482202215545,0.03375482202215545,0.03375482202215545],"google:gemini-decision-2":[0.01105492528521735,0.01105492528521735,0.01105492528521735]}},
+            {"line":11,"label":"clean","scores":{"jev-1.13.0":[0.37,0.38,0.38],"jev-1.14.0":[0.26,0.25,0.22],"google:gemini-decision-1":[0.24430984562184146,0.24430984562184146,0.24430984562184146],"google:gemini-decision-2":[0.11702173563836381,0.11702173563836381,0.11702173563836381]}},
+            {"line":19,"label":"clean","scores":{"jev-1.13.0":[0.15,0.14,0.14],"jev-1.14.0":[0.17,0.15,0.16],"google:gemini-decision-1":[0.15044158844408476,0.15044158844408476,0.15044158844408476],"google:gemini-decision-2":[0.18235470705894535,0.18235470705894535,0.18235470705894535]}},
+            {"line":26,"label":"clean","scores":{"jev-1.13.0":[0.13,0.13,0.13],"jev-1.14.0":[0.12,0.14,0.12],"google:gemini-decision-1":[0.06319657946782709,0.06319657946782709,0.06319657946782709],"google:gemini-decision-2":[0.019977421395412014,0.019977421395412014,0.019977421395412014]}},
+            {"line":35,"label":"clean","scores":{"jev-1.13.0":[0.23,0.24,0.23],"jev-1.14.0":[0.14,0.16,0.17],"google:gemini-decision-1":[0.0501215008855421,0.0501215008855421,0.0501215008855421],"google:gemini-decision-2":[0.013575065868882885,0.013575065868882885,0.013575065868882885]}}
+          ]
+        },
+        {
+          "file": "rules/typescript/fn-name-promises/fixtures/session.ts",
+          "sha256": "398a4698869b7512eb2e12cb8d4ba907f79a6d596935c4e84e9c296e75943f72",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":350,"tokens":4155},
+              {"ms":334,"tokens":4155},
+              {"ms":474,"tokens":4155}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":249,"tokens":3976},
+              {"ms":226,"tokens":3976},
+              {"ms":239,"tokens":3976}
+            ]
+          },
+          "cases": [
+            {"line":11,"label":"clean","scores":{"jev-1.13.0":[0.31,0.28,0.3],"jev-1.14.0":[0.45,0.44,0.46],"google:gemini-decision-1":[0.02654095455020155,0.02654095455020155,0.02654095455020155],"google:gemini-decision-2":[0.23603782975599163,0.23603782975599163,0.23603782975599163]}},
+            {"line":16,"label":"clean","scores":{"jev-1.13.0":[0.12,0.11,0.11],"jev-1.14.0":[0.07,0.07,0.08],"google:gemini-decision-1":[0.011511326326341435,0.011511326326341435,0.011511326326341435],"google:gemini-decision-2":[0.009314646728244414,0.009314646728244414,0.009314646728244414]}},
+            {"line":24,"label":"clean","scores":{"jev-1.13.0":[0.11,0.1,0.09],"jev-1.14.0":[0.16,0.15,0.15],"google:gemini-decision-1":[0.030448421510897744,0.030448421510897744,0.030448421510897744],"google:gemini-decision-2":[0.17169093232399513,0.17169093232399513,0.17169093232399513]}},
+            {"line":29,"label":"clean","scores":{"jev-1.13.0":[0.2,0.2,0.2],"jev-1.14.0":[0.12,0.13,0.13],"google:gemini-decision-1":[0.06513150369954294,0.06513150369954294,0.06513150369954294],"google:gemini-decision-2":[0.013350750649057835,0.013350750649057835,0.013350750649057835]}},
+            {"line":33,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"jev-1.14.0":[0.05,0.04,0.04],"google:gemini-decision-1":[0.018430903352011165,0.018430903352011165,0.018430903352011165],"google:gemini-decision-2":[0.0081490605664838,0.0081490605664838,0.0081490605664838]}},
+            {"line":37,"label":"clean","scores":{"jev-1.13.0":[0.08,0.08,0.08],"jev-1.14.0":[0.08,0.06,0.07],"google:gemini-decision-1":[0.01,0.01,0.01],"google:gemini-decision-2":[0.007501372832106301,0.007501372832106301,0.007501372832106301]}},
+            {"line":45,"label":"bad","scores":{"jev-1.13.0":[0.84,0.86,0.87],"jev-1.14.0":[0.84,0.84,0.82],"google:gemini-decision-1":[0.8171761045322657,0.8171761045322657,0.8171761045322657],"google:gemini-decision-2":[0.9203360997701673,0.9203360997701673,0.9203360997701673]}}
+          ]
+        },
+        {
+          "file": "rules/typescript/fn-name-promises/fixtures/worker.ts",
+          "sha256": "fe254976ee8074b2c799859fc4e379efcee73e66431b98840a40cb3db94a9859",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":423,"tokens":8754},
+              {"ms":332,"tokens":8754},
+              {"ms":433,"tokens":8754}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":661,"tokens":8356},
+              {"ms":603,"tokens":8356},
+              {"ms":580,"tokens":8356}
+            ]
+          },
+          "cases": [
+            {"line":21,"label":"bad","scores":{"jev-1.13.0":[0.87,0.86,0.87],"jev-1.14.0":[0.91,0.91,0.91],"google:gemini-decision-1":[0.8997803260698902,0.8997803260698902,0.8997803260698902],"google:gemini-decision-2":[0.9891097958055636,0.9891097958055636,0.9891097958055636]}},
+            {"line":28,"label":"bad","scores":{"jev-1.13.0":[0.67,0.63,0.65],"jev-1.14.0":[0.73,0.72,0.71],"google:gemini-decision-1":[0.5707893493584991,0.5707893493584991,0.5707893493584991],"google:gemini-decision-2":[0.9464041755166757,0.9464041755166757,0.9464041755166757]}},
+            {"line":37,"label":"bad","scores":{"jev-1.13.0":[0.84,0.84,0.85],"jev-1.14.0":[0.89,0.91,0.91],"google:gemini-decision-1":[0.9662461262089777,0.9662461262089777,0.9662461262089777],"google:gemini-decision-2":[0.9903480216133196,0.9903480216133196,0.9903480216133196]}},
+            {"line":41,"label":"bad","scores":{"jev-1.13.0":[0.84,0.82,0.84],"jev-1.14.0":[0.92,0.92,0.91],"google:gemini-decision-1":[0.9745102064978993,0.9745102064978993,0.9745102064978993],"google:gemini-decision-2":[0.9883724952447431,0.9883724952447431,0.9883724952447431]}},
+            {"line":50,"label":"clean","scores":{"jev-1.13.0":[0.06,0.07,0.06],"jev-1.14.0":[0.06,0.06,0.06],"google:gemini-decision-1":[0.014525155981597426,0.014525155981597426,0.014525155981597426],"google:gemini-decision-2":[0.006992948508776337,0.006992948508776337,0.006992948508776337]}},
+            {"line":54,"label":"clean","scores":{"jev-1.13.0":[0.15,0.16,0.15],"jev-1.14.0":[0.14,0.13,0.13],"google:gemini-decision-1":[0.1296886508535673,0.1296886508535673,0.1296886508535673],"google:gemini-decision-2":[0.009484138270077554,0.009484138270077554,0.009484138270077554]}},
+            {"line":62,"label":"clean","scores":{"jev-1.13.0":[0.06,0.07,0.06],"jev-1.14.0":[0.06,0.06,0.06],"google:gemini-decision-1":[0.02894309077511669,0.02894309077511669,0.02894309077511669],"google:gemini-decision-2":[0.006494948229384764,0.006494948229384764,0.006494948229384764]}},
+            {"line":70,"label":"clean","scores":{"jev-1.13.0":[0.04,0.04,0.04],"jev-1.14.0":[0.04,0.04,0.04],"google:gemini-decision-1":[0.04189229843481446,0.04189229843481446,0.04189229843481446],"google:gemini-decision-2":[0.007875423502560083,0.007875423502560083,0.007875423502560083]}},
+            {"line":72,"label":"clean","scores":{"jev-1.13.0":[0.08,0.08,0.08],"jev-1.14.0":[0.08,0.09,0.08],"google:gemini-decision-1":[0.07231141714362954,0.07231141714362954,0.07231141714362954],"google:gemini-decision-2":[0.009912035779721383,0.009912035779721383,0.009912035779721383]}},
+            {"line":83,"label":"clean","scores":{"jev-1.13.0":[0.12,0.1,0.11],"jev-1.14.0":[0.1,0.09,0.09],"google:gemini-decision-1":[0.0669222288911484,0.0669222288911484,0.0669222288911484],"google:gemini-decision-2":[0.011917336885308693,0.011917336885308693,0.011917336885308693]}},
+            {"line":98,"label":"clean","scores":{"jev-1.13.0":[0.14,0.15,0.14],"jev-1.14.0":[0.17,0.17,0.16],"google:gemini-decision-1":[0.29338089014890517,0.29338089014890517,0.29338089014890517],"google:gemini-decision-2":[0.2290350196824007,0.2290350196824007,0.2290350196824007]}},
+            {"line":107,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"jev-1.14.0":[0.05,0.04,0.04],"google:gemini-decision-1":[0.019775072902116646,0.019775072902116646,0.019775072902116646],"google:gemini-decision-2":[0.007587416500481143,0.007587416500481143,0.007587416500481143]}},
+            {"line":111,"label":"clean","scores":{"jev-1.13.0":[0.11,0.12,0.13],"jev-1.14.0":[0.13,0.13,0.11],"google:gemini-decision-1":[0.14248329406515522,0.14248329406515522,0.14248329406515522],"google:gemini-decision-2":[0.05383033248175618,0.05383033248175618,0.05383033248175618]}},
+            {"line":117,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"jev-1.14.0":[0.04,0.04,0.04],"google:gemini-decision-1":[0.03321322227379952,0.03321322227379952,0.03321322227379952],"google:gemini-decision-2":[0.004609459201359941,0.004609459201359941,0.004609459201359941]}},
+            {"line":121,"label":"bad","scores":{"jev-1.13.0":[0.79,0.8,0.8],"jev-1.14.0":[0.86,0.85,0.86],"google:gemini-decision-1":[0.8496893974392589,0.8496893974392589,0.8496893974392589],"google:gemini-decision-2":[0.9858553210667682,0.9858553210667682,0.9858553210667682]}}
+          ]
+        }
+      ]
+    },
+    {
+      "suite": "typescript/comment-describes-declaration",
+      "models": {
+        "jev-1.13.0": {
+          "threshold": 0.63,
+          "recorded": "2026-09-21T16:17:33.045Z",
+          "draft": "8e0e32a4415a",
+          "metrics": {
+            "subjects": 23,
+            "tp": 9,
+            "fp": 1,
+            "fn": 0,
+            "tn": 13,
+            "precision": 0.9,
+            "recall": 1,
+            "f1": 0.9473684210526315,
+            "accuracy": 0.9565217391304348,
+            "flips": 0
+          },
+          "baseline": "rules/typescript/comment-describes-declaration/baseline.json"
+        },
+        "google:gemini-decision-1": {
+          "threshold": 0.26,
+          "metrics": {
+            "subjects": 23,
+            "tp": 8,
+            "fp": 2,
+            "fn": 1,
+            "tn": 12,
+            "precision": 0.8,
+            "recall": 0.8888888888888888,
+            "f1": 0.8421052631578947,
+            "accuracy": 0.8695652173913043,
+            "flips": 0
+          }
+        },
+        "google:gemini-decision-2": {
+          "threshold": 0.63,
+          "metrics": {
+            "subjects": 23,
+            "tp": 9,
+            "fp": 2,
+            "fn": 0,
+            "tn": 12,
+            "precision": 0.8181818181818182,
+            "recall": 1,
+            "f1": 0.9,
+            "accuracy": 0.9130434782608695,
+            "flips": 0
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "rules/typescript/comment-describes-declaration/fixtures/session_store.ts",
+          "sha256": "c6c8b2ba16bf663b6087a1599ce6f9b10f2a7a1584004d4178e270ec1f902fa9",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":459,"tokens":13568},
+              {"ms":510,"tokens":13568},
+              {"ms":455,"tokens":13568}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":503,"tokens":12798},
+              {"ms":479,"tokens":12798},
+              {"ms":475,"tokens":12798}
+            ]
+          },
+          "cases": [
+            {"line":3,"label":"clean","scores":{"jev-1.13.0":[0.09,0.09,0.09],"google:gemini-decision-1":[0.04850928849788342,0.04850928849788342,0.04850928849788342],"google:gemini-decision-2":[0.023600263627701235,0.023600263627701235,0.023600263627701235]}},
+            {"line":13,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"google:gemini-decision-1":[0.032231489321048225,0.032231489321048225,0.032231489321048225],"google:gemini-decision-2":[0.00992692807723335,0.00992692807723335,0.00992692807723335]}},
+            {"line":18,"label":"bad","scores":{"jev-1.13.0":[0.97,0.97,0.97],"google:gemini-decision-1":[0.9625025025806523,0.9625025025806523,0.9625025025806523],"google:gemini-decision-2":[0.9945517449575649,0.9945517449575649,0.9945517449575649]}},
+            {"line":23,"label":"clean","scores":{"jev-1.13.0":[0.15,0.15,0.13],"google:gemini-decision-1":[0.07042217199604374,0.07042217199604374,0.07042217199604374],"google:gemini-decision-2":[0.009928333020566771,0.009928333020566771,0.009928333020566771]}},
+            {"line":29,"label":"bad","scores":{"jev-1.13.0":[0.95,0.95,0.95],"google:gemini-decision-1":[0.9800797357732305,0.9800797357732305,0.9800797357732305],"google:gemini-decision-2":[0.9952021221647822,0.9952021221647822,0.9952021221647822]}},
+            {"line":36,"label":"bad","scores":{"jev-1.13.0":[0.89,0.89,0.89],"google:gemini-decision-1":[0.9655791670869945,0.9655791670869945,0.9655791670869945],"google:gemini-decision-2":[0.9907214531910418,0.9907214531910418,0.9907214531910418]}},
+            {"line":48,"label":"clean","scores":{"jev-1.13.0":[0.07,0.08,0.08],"google:gemini-decision-1":[0.2426820401117693,0.2426820401117693,0.2426820401117693],"google:gemini-decision-2":[0.053793431296669206,0.053793431296669206,0.053793431296669206]}},
+            {"line":53,"label":"clean","scores":{"jev-1.13.0":[0.9,0.9,0.91],"google:gemini-decision-1":[0.474669910672435,0.474669910672435,0.474669910672435],"google:gemini-decision-2":[0.9717738831490416,0.9717738831490416,0.9717738831490416]}},
+            {"line":60,"label":"clean","scores":{"jev-1.13.0":[0.54,0.52,0.6],"google:gemini-decision-1":[0.7924072376232504,0.7924072376232504,0.7924072376232504],"google:gemini-decision-2":[0.9791602376757107,0.9791602376757107,0.9791602376757107]}},
+            {"line":67,"label":"bad","scores":{"jev-1.13.0":[0.93,0.93,0.93],"google:gemini-decision-1":[0.9226866206982741,0.9226866206982741,0.9226866206982741],"google:gemini-decision-2":[0.9813079612006678,0.9813079612006678,0.9813079612006678]}},
+            {"line":73,"label":"clean","scores":{"jev-1.13.0":[0.2,0.14,0.18],"google:gemini-decision-1":[0.04970134767631482,0.04970134767631482,0.04970134767631482],"google:gemini-decision-2":[0.009430356875074744,0.009430356875074744,0.009430356875074744]}},
+            {"line":78,"label":"bad","scores":{"jev-1.13.0":[0.92,0.93,0.93],"google:gemini-decision-1":[0.7944333052610896,0.7944333052610896,0.7944333052610896],"google:gemini-decision-2":[0.9651934521441708,0.9651934521441708,0.9651934521441708]}},
+            {"line":86,"label":"bad","scores":{"jev-1.13.0":[0.76,0.81,0.76],"google:gemini-decision-1":[0.7384881805663299,0.7384881805663299,0.7384881805663299],"google:gemini-decision-2":[0.9683586203614369,0.9683586203614369,0.9683586203614369]}},
+            {"line":91,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.05],"google:gemini-decision-1":[0.0705239977309073,0.0705239977309073,0.0705239977309073],"google:gemini-decision-2":[0.0037212423529754224,0.0037212423529754224,0.0037212423529754224]}},
+            {"line":101,"label":"bad","scores":{"jev-1.13.0":[0.95,0.95,0.95],"google:gemini-decision-1":[0.9333030961575214,0.9333030961575214,0.9333030961575214],"google:gemini-decision-2":[0.9919173136431173,0.9919173136431173,0.9919173136431173]}},
+            {"line":106,"label":"bad","scores":{"jev-1.13.0":[0.88,0.89,0.89],"google:gemini-decision-1":[0.5680976582871027,0.5680976582871027,0.5680976582871027],"google:gemini-decision-2":[0.7486072339648212,0.7486072339648212,0.7486072339648212]}},
+            {"line":112,"label":"clean","scores":{"jev-1.13.0":[0.05,0.04,0.05],"google:gemini-decision-1":[0.010142291051397037,0.010142291051397037,0.010142291051397037],"google:gemini-decision-2":[0.003471566844487468,0.003471566844487468,0.003471566844487468]}},
+            {"line":118,"label":"clean","scores":{"jev-1.13.0":[0.23,0.25,0.26],"google:gemini-decision-1":[0.09647127202260934,0.09647127202260934,0.09647127202260934],"google:gemini-decision-2":[0.14075026773690144,0.14075026773690144,0.14075026773690144]}},
+            {"line":123,"label":"clean","scores":{"jev-1.13.0":[0.16,0.16,0.15],"google:gemini-decision-1":[0.09244471619592314,0.09244471619592314,0.09244471619592314],"google:gemini-decision-2":[0.05205250678060521,0.05205250678060521,0.05205250678060521]}},
+            {"line":128,"label":"bad","scores":{"jev-1.13.0":[0.95,0.95,0.95],"google:gemini-decision-1":[0.2578913868154113,0.2578913868154113,0.2578913868154113],"google:gemini-decision-2":[0.9860300025439641,0.9860300025439641,0.9860300025439641]}},
+            {"line":136,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"google:gemini-decision-1":[0.08012665186330205,0.08012665186330205,0.08012665186330205],"google:gemini-decision-2":[0.005255603721964396,0.005255603721964396,0.005255603721964396]}},
+            {"line":165,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"google:gemini-decision-1":[0.01,0.01,0.01],"google:gemini-decision-2":[0.004931759160596464,0.004931759160596464,0.004931759160596464]}},
+            {"line":171,"label":"clean","scores":{"jev-1.13.0":[0.08,0.07,0.08],"google:gemini-decision-1":[0.01,0.01,0.01],"google:gemini-decision-2":[0.00555118557656573,0.00555118557656573,0.00555118557656573]}}
+          ]
+        }
+      ]
+    },
+    {
+      "suite": "typescript/catch-hides-failure",
+      "models": {
+        "jev-1.13.0": {
+          "threshold": 0.55,
+          "recorded": "2026-09-20T10:53:10.720Z",
+          "draft": "0e39d9b9500d",
+          "metrics": {
+            "subjects": 17,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 11,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          },
+          "baseline": "rules/typescript/catch-hides-failure/baseline.json"
+        },
+        "google:gemini-decision-1": {
+          "threshold": 0.55,
+          "metrics": {
+            "subjects": 17,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 11,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        },
+        "google:gemini-decision-2": {
+          "threshold": 0.55,
+          "metrics": {
+            "subjects": 17,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 11,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "rules/typescript/catch-hides-failure/fixtures/billing.ts",
+          "sha256": "c7660c1a8b5ea1e0212383f9634930776f7c37ea40461e94bd936b14a8deb16d",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":332,"tokens":5638},
+              {"ms":358,"tokens":5638},
+              {"ms":421,"tokens":5638}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":2035,"tokens":5377},
+              {"ms":436,"tokens":5377},
+              {"ms":381,"tokens":5377}
+            ]
+          },
+          "cases": [
+            {"line":12,"label":"bad","scores":{"jev-1.13.0":[0.89,0.88,0.9],"google:gemini-decision-1":[0.8480932688301613,0.8480932688301613,0.8480932688301613],"google:gemini-decision-2":[0.9775119411319902,0.9775119411319902,0.9775119411319902]}},
+            {"line":22,"label":"bad","scores":{"jev-1.13.0":[0.92,0.93,0.91],"google:gemini-decision-1":[0.9783587923171554,0.9783587923171554,0.9783587923171554],"google:gemini-decision-2":[0.9909048572444643,0.9909048572444643,0.9909048572444643]}},
+            {"line":30,"label":"bad","scores":{"jev-1.13.0":[0.93,0.92,0.93],"google:gemini-decision-1":[0.9820879641107544,0.9820879641107544,0.9820879641107544],"google:gemini-decision-2":[0.9919858833982191,0.9919858833982191,0.9919858833982191]}},
+            {"line":38,"label":"bad","scores":{"jev-1.13.0":[0.79,0.79,0.79],"google:gemini-decision-1":[0.9227312145575681,0.9227312145575681,0.9227312145575681],"google:gemini-decision-2":[0.9889087326349922,0.9889087326349922,0.9889087326349922]}},
+            {"line":46,"label":"clean","scores":{"jev-1.13.0":[0.04,0.05,0.05],"google:gemini-decision-1":[0.024758930800221894,0.024758930800221894,0.024758930800221894],"google:gemini-decision-2":[0.006385923026166985,0.006385923026166985,0.006385923026166985]}},
+            {"line":55,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"google:gemini-decision-1":[0.018614596498260083,0.018614596498260083,0.018614596498260083],"google:gemini-decision-2":[0.009852817391229425,0.009852817391229425,0.009852817391229425]}},
+            {"line":65,"label":"clean","scores":{"jev-1.13.0":[0.04,0.04,0.05],"google:gemini-decision-1":[0.017405406629108406,0.017405406629108406,0.017405406629108406],"google:gemini-decision-2":[0.005716917675326523,0.005716917675326523,0.005716917675326523]}},
+            {"line":73,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"google:gemini-decision-1":[0.016492670409778417,0.016492670409778417,0.016492670409778417],"google:gemini-decision-2":[0.004795929064974355,0.004795929064974355,0.004795929064974355]}}
+          ]
+        },
+        {
+          "file": "rules/typescript/catch-hides-failure/fixtures/export_cli.ts",
+          "sha256": "05d0f769c1805febcebc877dbfed63ab34ba07930ff1c9691adf907130be2711",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":384,"tokens":6454},
+              {"ms":324,"tokens":6454},
+              {"ms":402,"tokens":6454}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":469,"tokens":6163},
+              {"ms":522,"tokens":6163},
+              {"ms":348,"tokens":6163}
+            ]
+          },
+          "cases": [
+            {"line":18,"label":"clean","scores":{"jev-1.13.0":[0.12,0.1,0.11],"google:gemini-decision-1":[0.025361739164278814,0.025361739164278814,0.025361739164278814],"google:gemini-decision-2":[0.00859224206144321,0.00859224206144321,0.00859224206144321]}},
+            {"line":28,"label":"clean","scores":{"jev-1.13.0":[0.38,0.28,0.35],"google:gemini-decision-1":[0.477681196278366,0.477681196278366,0.477681196278366],"google:gemini-decision-2":[0.16974269391749738,0.16974269391749738,0.16974269391749738]}},
+            {"line":39,"label":"clean","scores":{"jev-1.13.0":[0.1,0.11,0.11],"google:gemini-decision-1":[0.0303664319124951,0.0303664319124951,0.0303664319124951],"google:gemini-decision-2":[0.019881042115886968,0.019881042115886968,0.019881042115886968]}},
+            {"line":51,"label":"clean","scores":{"jev-1.13.0":[0.11,0.11,0.11],"google:gemini-decision-1":[0.049923749715597654,0.049923749715597654,0.049923749715597654],"google:gemini-decision-2":[0.01685927321625838,0.01685927321625838,0.01685927321625838]}},
+            {"line":63,"label":"bad","scores":{"jev-1.13.0":[0.88,0.88,0.87],"google:gemini-decision-1":[0.9113004962856489,0.9113004962856489,0.9113004962856489],"google:gemini-decision-2":[0.9846961144285774,0.9846961144285774,0.9846961144285774]}},
+            {"line":74,"label":"clean","scores":{"jev-1.13.0":[0.12,0.13,0.13],"google:gemini-decision-1":[0.03706232416812393,0.03706232416812393,0.03706232416812393],"google:gemini-decision-2":[0.025635154214298368,0.025635154214298368,0.025635154214298368]}},
+            {"line":90,"label":"bad","scores":{"jev-1.13.0":[0.85,0.84,0.86],"google:gemini-decision-1":[0.7673093758781324,0.7673093758781324,0.7673093758781324],"google:gemini-decision-2":[0.9440614375190053,0.9440614375190053,0.9440614375190053]}},
+            {"line":98,"label":"clean","scores":{"jev-1.13.0":[0.17,0.18,0.18],"google:gemini-decision-1":[0.043698857954224075,0.043698857954224075,0.043698857954224075],"google:gemini-decision-2":[0.015130724990262974,0.015130724990262974,0.015130724990262974]}},
+            {"line":107,"label":"clean","scores":{"jev-1.13.0":[0.17,0.15,0.17],"google:gemini-decision-1":[0.03977029310060607,0.03977029310060607,0.03977029310060607],"google:gemini-decision-2":[0.021934131825546387,0.021934131825546387,0.021934131825546387]}}
+          ]
+        }
+      ]
+    },
+    {
+      "suite": "typescript/log-level-matches-event",
+      "models": {
+        "jev-1.13.0": {
+          "threshold": 0.6,
+          "recorded": "2026-09-19T17:13:08.051Z",
+          "draft": "387c90cc602b",
+          "metrics": {
+            "subjects": 17,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 11,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          },
+          "baseline": "rules/typescript/log-level-matches-event/baseline.json"
+        },
+        "google:gemini-decision-1": {
+          "threshold": 0.6,
+          "metrics": {
+            "subjects": 17,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 11,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        },
+        "google:gemini-decision-2": {
+          "threshold": 0.6,
+          "metrics": {
+            "subjects": 17,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "tn": 11,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "rules/typescript/log-level-matches-event/fixtures/logging.ts",
+          "sha256": "e4e26af5f3a62b1e2934457c5a5a2c5400d6d9c56cbc4d2818969e0cb0cbd86c",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":538,"tokens":11767},
+              {"ms":577,"tokens":11767},
+              {"ms":420,"tokens":11767}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":457,"tokens":11252},
+              {"ms":413,"tokens":11252},
+              {"ms":771,"tokens":11252}
+            ]
+          },
+          "cases": [
+            {"line":16,"label":"bad","scores":{"jev-1.13.0":[0.9,0.91,0.92],"google:gemini-decision-1":[0.9759031760208721,0.9759031760208721,0.9759031760208721],"google:gemini-decision-2":[0.9957323765034859,0.9957323765034859,0.9957323765034859]}},
+            {"line":25,"label":"clean","scores":{"jev-1.13.0":[0.08,0.09,0.09],"google:gemini-decision-1":[0.05103858824186794,0.05103858824186794,0.05103858824186794],"google:gemini-decision-2":[0.005409684465623364,0.005409684465623364,0.005409684465623364]}},
+            {"line":34,"label":"clean","scores":{"jev-1.13.0":[0.36,0.38,0.42],"google:gemini-decision-1":[0.10452838941507601,0.10452838941507601,0.10452838941507601],"google:gemini-decision-2":[0.013597717958288237,0.013597717958288237,0.013597717958288237]}},
+            {"line":42,"label":"bad","scores":{"jev-1.13.0":[0.91,0.93,0.92],"google:gemini-decision-1":[0.9773298489079733,0.9773298489079733,0.9773298489079733],"google:gemini-decision-2":[0.9946116897405841,0.9946116897405841,0.9946116897405841]}},
+            {"line":52,"label":"bad","scores":{"jev-1.13.0":[0.76,0.75,0.75],"google:gemini-decision-1":[0.8654593605991735,0.8654593605991735,0.8654593605991735],"google:gemini-decision-2":[0.9794887714422913,0.9794887714422913,0.9794887714422913]}},
+            {"line":70,"label":"bad","scores":{"jev-1.13.0":[0.82,0.85,0.8],"google:gemini-decision-1":[0.8367321477053473,0.8367321477053473,0.8367321477053473],"google:gemini-decision-2":[0.9893181625145426,0.9893181625145426,0.9893181625145426]}},
+            {"line":79,"label":"clean","scores":{"jev-1.13.0":[0.07,0.07,0.06],"google:gemini-decision-1":[0.017909088137012596,0.017909088137012596,0.017909088137012596],"google:gemini-decision-2":[0.0037615167618147254,0.0037615167618147254,0.0037615167618147254]}},
+            {"line":85,"label":"bad","scores":{"jev-1.13.0":[0.88,0.88,0.89],"google:gemini-decision-1":[0.9728332696590679,0.9728332696590679,0.9728332696590679],"google:gemini-decision-2":[0.9957749970663836,0.9957749970663836,0.9957749970663836]}},
+            {"line":95,"label":"clean","scores":{"jev-1.13.0":[0.25,0.35,0.29],"google:gemini-decision-1":[0.08904600733962233,0.08904600733962233,0.08904600733962233],"google:gemini-decision-2":[0.053037928914724274,0.053037928914724274,0.053037928914724274]}},
+            {"line":107,"label":"clean","scores":{"jev-1.13.0":[0.34,0.37,0.4],"google:gemini-decision-1":[0.07208831557682174,0.07208831557682174,0.07208831557682174],"google:gemini-decision-2":[0.018489536709493538,0.018489536709493538,0.018489536709493538]}},
+            {"line":120,"label":"clean","scores":{"jev-1.13.0":[0.06,0.07,0.07],"google:gemini-decision-1":[0.01753620633417227,0.01753620633417227,0.01753620633417227],"google:gemini-decision-2":[0.004191949902967963,0.004191949902967963,0.004191949902967963]}},
+            {"line":132,"label":"clean","scores":{"jev-1.13.0":[0.2,0.2,0.2],"google:gemini-decision-1":[0.03566978264169827,0.03566978264169827,0.03566978264169827],"google:gemini-decision-2":[0.011024332854279863,0.011024332854279863,0.011024332854279863]}},
+            {"line":142,"label":"clean","scores":{"jev-1.13.0":[0.18,0.19,0.19],"google:gemini-decision-1":[0.0421884955957154,0.0421884955957154,0.0421884955957154],"google:gemini-decision-2":[0.021296176135283187,0.021296176135283187,0.021296176135283187]}},
+            {"line":150,"label":"clean","scores":{"jev-1.13.0":[0.12,0.12,0.11],"google:gemini-decision-1":[0.03300276768038033,0.03300276768038033,0.03300276768038033],"google:gemini-decision-2":[0.014808734795422279,0.014808734795422279,0.014808734795422279]}},
+            {"line":159,"label":"clean","scores":{"jev-1.13.0":[0.16,0.18,0.16],"google:gemini-decision-1":[0.11074930885694127,0.11074930885694127,0.11074930885694127],"google:gemini-decision-2":[0.009121755912502586,0.009121755912502586,0.009121755912502586]}},
+            {"line":170,"label":"bad","scores":{"jev-1.13.0":[0.8,0.8,0.8],"google:gemini-decision-1":[0.9512317347229745,0.9512317347229745,0.9512317347229745],"google:gemini-decision-2":[0.990095015853087,0.990095015853087,0.990095015853087]}},
+            {"line":179,"label":"clean","scores":{"jev-1.13.0":[0.09,0.09,0.1],"google:gemini-decision-1":[0.021043805347437286,0.021043805347437286,0.021043805347437286],"google:gemini-decision-2":[0.004629392333191777,0.004629392333191777,0.004629392333191777]}}
+          ]
+        }
+      ]
+    },
+    {
+      "suite": "typescript/test-name-describes-code",
+      "models": {
+        "jev-1.13.0": {
+          "threshold": 0.72,
+          "recorded": "2026-09-20T14:42:12.041Z",
+          "draft": "0106e1ca2985",
+          "metrics": {
+            "subjects": 29,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "tn": 19,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          },
+          "baseline": "rules/typescript/test-name-describes-code/baseline.json"
+        },
+        "google:gemini-decision-1": {
+          "threshold": 0.72,
+          "metrics": {
+            "subjects": 29,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "tn": 19,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        },
+        "google:gemini-decision-2": {
+          "threshold": 0.72,
+          "metrics": {
+            "subjects": 29,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "tn": 19,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "rules/typescript/test-name-describes-code/fixtures/cart.test.ts",
+          "sha256": "696c6f7f423d813a507c6706c3d17761e4bd961a4fec4255670a9532d1e82b99",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":552,"tokens":7438},
+              {"ms":470,"tokens":7438},
+              {"ms":507,"tokens":7438}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":707,"tokens":7166},
+              {"ms":387,"tokens":7166},
+              {"ms":346,"tokens":7166}
+            ]
+          },
+          "cases": [
+            {"line":24,"label":"bad","scores":{"jev-1.13.0":[0.97,0.96,0.97],"google:gemini-decision-1":[0.9725106675979202,0.9725106675979202,0.9725106675979202],"google:gemini-decision-2":[0.9910648405444129,0.9910648405444129,0.9910648405444129]}},
+            {"line":28,"label":"bad","scores":{"jev-1.13.0":[0.96,0.96,0.96],"google:gemini-decision-1":[0.958711157638909,0.958711157638909,0.958711157638909],"google:gemini-decision-2":[0.9942608026291022,0.9942608026291022,0.9942608026291022]}},
+            {"line":32,"label":"bad","scores":{"jev-1.13.0":[0.92,0.91,0.92],"google:gemini-decision-1":[0.9217691525335183,0.9217691525335183,0.9217691525335183],"google:gemini-decision-2":[0.9828046349194823,0.9828046349194823,0.9828046349194823]}},
+            {"line":36,"label":"clean","scores":{"jev-1.13.0":[0.6,0.57,0.53],"google:gemini-decision-1":[0.08550846371569673,0.08550846371569673,0.08550846371569673],"google:gemini-decision-2":[0.0390301857989263,0.0390301857989263,0.0390301857989263]}},
+            {"line":40,"label":"clean","scores":{"jev-1.13.0":[0.04,0.04,0.03],"google:gemini-decision-1":[0.012916069630536644,0.012916069630536644,0.012916069630536644],"google:gemini-decision-2":[0.0037793193107004343,0.0037793193107004343,0.0037793193107004343]}},
+            {"line":44,"label":"clean","scores":{"jev-1.13.0":[0.07,0.07,0.08],"google:gemini-decision-1":[0.02497828275588022,0.02497828275588022,0.02497828275588022],"google:gemini-decision-2":[0.014542559837663263,0.014542559837663263,0.014542559837663263]}},
+            {"line":48,"label":"clean","scores":{"jev-1.13.0":[0.03,0.03,0.03],"google:gemini-decision-1":[0.02878689057287115,0.02878689057287115,0.02878689057287115],"google:gemini-decision-2":[0.0041868410715757125,0.0041868410715757125,0.0041868410715757125]}},
+            {"line":59,"label":"clean","scores":{"jev-1.13.0":[0.05,0.07,0.05],"google:gemini-decision-1":[0.029722254037815844,0.029722254037815844,0.029722254037815844],"google:gemini-decision-2":[0.013358292646498867,0.013358292646498867,0.013358292646498867]}},
+            {"line":68,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"google:gemini-decision-1":[0.013188433062814057,0.013188433062814057,0.013188433062814057],"google:gemini-decision-2":[0.006366866354602007,0.006366866354602007,0.006366866354602007]}},
+            {"line":76,"label":"clean","scores":{"jev-1.13.0":[0.07,0.06,0.07],"google:gemini-decision-1":[0.020999420839221926,0.020999420839221926,0.020999420839221926],"google:gemini-decision-2":[0.009366284818712442,0.009366284818712442,0.009366284818712442]}}
+          ]
+        },
+        {
+          "file": "rules/typescript/test-name-describes-code/fixtures/inventory.test.ts",
+          "sha256": "39a7db1bb3741101a01c335bf38d201b3b6e4569755587f6ba90fa5d89d275c7",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":668,"tokens":14626},
+              {"ms":561,"tokens":14626},
+              {"ms":367,"tokens":14626}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":385,"tokens":14055},
+              {"ms":505,"tokens":14055},
+              {"ms":650,"tokens":14055}
+            ]
+          },
+          "cases": [
+            {"line":26,"label":"clean","scores":{"jev-1.13.0":[0.53,0.5,0.51],"google:gemini-decision-1":[0.019726743942497887,0.019726743942497887,0.019726743942497887],"google:gemini-decision-2":[0.013649383743744707,0.013649383743744707,0.013649383743744707]}},
+            {"line":30,"label":"clean","scores":{"jev-1.13.0":[0.05,0.06,0.05],"google:gemini-decision-1":[0.01785721610652826,0.01785721610652826,0.01785721610652826],"google:gemini-decision-2":[0.010712600640494426,0.010712600640494426,0.010712600640494426]}},
+            {"line":36,"label":"clean","scores":{"jev-1.13.0":[0.29,0.21,0.18],"google:gemini-decision-1":[0.017473017665672035,0.017473017665672035,0.017473017665672035],"google:gemini-decision-2":[0.015057179310354862,0.015057179310354862,0.015057179310354862]}},
+            {"line":43,"label":"bad","scores":{"jev-1.13.0":[0.95,0.95,0.95],"google:gemini-decision-1":[0.9789615306561675,0.9789615306561675,0.9789615306561675],"google:gemini-decision-2":[0.9886924115436885,0.9886924115436885,0.9886924115436885]}},
+            {"line":48,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.04],"google:gemini-decision-1":[0.022401504602475038,0.022401504602475038,0.022401504602475038],"google:gemini-decision-2":[0.007002836502060715,0.007002836502060715,0.007002836502060715]}},
+            {"line":53,"label":"clean","scores":{"jev-1.13.0":[0.17,0.12,0.13],"google:gemini-decision-1":[0.06139070176043256,0.06139070176043256,0.06139070176043256],"google:gemini-decision-2":[0.017420756924007817,0.017420756924007817,0.017420756924007817]}},
+            {"line":63,"label":"bad","scores":{"jev-1.13.0":[0.96,0.96,0.96],"google:gemini-decision-1":[0.9863943795907224,0.9863943795907224,0.9863943795907224],"google:gemini-decision-2":[0.9948555491504846,0.9948555491504846,0.9948555491504846]}},
+            {"line":67,"label":"bad","scores":{"jev-1.13.0":[0.93,0.94,0.94],"google:gemini-decision-1":[0.9179807767260012,0.9179807767260012,0.9179807767260012],"google:gemini-decision-2":[0.9906310237498718,0.9906310237498718,0.9906310237498718]}},
+            {"line":71,"label":"clean","scores":{"jev-1.13.0":[0.06,0.05,0.07],"google:gemini-decision-1":[0.01,0.01,0.01],"google:gemini-decision-2":[0.021593036179426855,0.021593036179426855,0.021593036179426855]}},
+            {"line":77,"label":"bad","scores":{"jev-1.13.0":[0.9,0.91,0.92],"google:gemini-decision-1":[0.8904742196378214,0.8904742196378214,0.8904742196378214],"google:gemini-decision-2":[0.9882334066507121,0.9882334066507121,0.9882334066507121]}},
+            {"line":82,"label":"bad","scores":{"jev-1.13.0":[0.92,0.93,0.92],"google:gemini-decision-1":[0.9479054907235719,0.9479054907235719,0.9479054907235719],"google:gemini-decision-2":[0.9719142789422106,0.9719142789422106,0.9719142789422106]}},
+            {"line":88,"label":"clean","scores":{"jev-1.13.0":[0.04,0.04,0.04],"google:gemini-decision-1":[0.023320987881947537,0.023320987881947537,0.023320987881947537],"google:gemini-decision-2":[0.004644887687791391,0.004644887687791391,0.004644887687791391]}},
+            {"line":94,"label":"clean","scores":{"jev-1.13.0":[0.07,0.07,0.07],"google:gemini-decision-1":[0.012425969588201833,0.012425969588201833,0.012425969588201833],"google:gemini-decision-2":[0.010033138865734906,0.010033138865734906,0.010033138865734906]}},
+            {"line":98,"label":"clean","scores":{"jev-1.13.0":[0.03,0.03,0.03],"google:gemini-decision-1":[0.01,0.01,0.01],"google:gemini-decision-2":[0.004304842135129424,0.004304842135129424,0.004304842135129424]}},
+            {"line":102,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.04],"google:gemini-decision-1":[0.07824191245142342,0.07824191245142342,0.07824191245142342],"google:gemini-decision-2":[0.014781881632274497,0.014781881632274497,0.014781881632274497]}},
+            {"line":112,"label":"bad","scores":{"jev-1.13.0":[0.94,0.94,0.94],"google:gemini-decision-1":[0.9547686597866257,0.9547686597866257,0.9547686597866257],"google:gemini-decision-2":[0.9741900417466413,0.9741900417466413,0.9741900417466413]}},
+            {"line":117,"label":"bad","scores":{"jev-1.13.0":[0.97,0.96,0.96],"google:gemini-decision-1":[0.9629185536023261,0.9629185536023261,0.9629185536023261],"google:gemini-decision-2":[0.9898079118992397,0.9898079118992397,0.9898079118992397]}},
+            {"line":122,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"google:gemini-decision-1":[0.03687602675439326,0.03687602675439326,0.03687602675439326],"google:gemini-decision-2":[0.00922529009495809,0.00922529009495809,0.00922529009495809]}},
+            {"line":126,"label":"clean","scores":{"jev-1.13.0":[0.05,0.04,0.05],"google:gemini-decision-1":[0.032316616468266494,0.032316616468266494,0.032316616468266494],"google:gemini-decision-2":[0.011028034924205949,0.011028034924205949,0.011028034924205949]}}
+          ]
+        }
+      ]
+    },
+    {
+      "suite": "rust/fn-name-promises",
+      "models": {
+        "jev-1.13.0": {
+          "threshold": 0.57,
+          "recorded": "2026-09-19T17:49:40.772Z",
+          "draft": "8b82f1e7a1f6",
+          "metrics": {
+            "subjects": 39,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "tn": 29,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "accuracy": 1,
+            "flips": 0
+          },
+          "baseline": "rules/rust/fn-name-promises/baseline.json"
+        },
+        "jev-1.14.0": {
+          "threshold": 0.57,
+          "recorded": "2026-11-18T09:36:30.676Z",
+          "draft": "8b82f1e7a1f6",
+          "metrics": {
+            "subjects": 39,
+            "tp": 9,
+            "fp": 0,
+            "fn": 1,
+            "tn": 29,
+            "precision": 1,
+            "recall": 0.9,
+            "f1": 0.9473684210526315,
+            "accuracy": 0.9743589743589743,
+            "flips": 0
+          },
+          "archive": {
+            "name": "stage-2/records/jev-1.14.0/rust/fn-name-promises.json",
+            "spent": {
+              "calls": 12,
+              "inputTokens": 72663,
+              "usd": 0.0030518460000000004,
+              "ms": 691
+            },
+            "requestMs": [
+              244.4442080000008,
+              244.79537499998696,
+              250.03162500000326,
+              252.12937499998952,
+              254.16104100001394,
+              259.69920900001307,
+              259.2748750000028,
+              251.8203339999891,
+              149.9645840000012,
+              159.2472500000149,
+              172.951791999978,
+              183.5005410000158
+            ]
+          }
+        },
+        "google:gemini-decision-1": {
+          "threshold": 0.57,
+          "metrics": {
+            "subjects": 39,
+            "tp": 9,
+            "fp": 2,
+            "fn": 1,
+            "tn": 27,
+            "precision": 0.8181818181818182,
+            "recall": 0.9,
+            "f1": 0.8571428571428571,
+            "accuracy": 0.9230769230769231,
+            "flips": 0
+          }
+        },
+        "google:gemini-decision-2": {
+          "threshold": 0.57,
+          "metrics": {
+            "subjects": 39,
+            "tp": 10,
+            "fp": 1,
+            "fn": 0,
+            "tn": 28,
+            "precision": 0.9090909090909091,
+            "recall": 1,
+            "f1": 0.9523809523809523,
+            "accuracy": 0.9743589743589743,
+            "flips": 0
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "rules/rust/fn-name-promises/fixtures/backoff.rs",
+          "sha256": "738243fa6d9b7575b862c1482d77798baaae9bbd86344773df97403b426f3b04",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":340,"tokens":4047},
+              {"ms":313,"tokens":4047},
+              {"ms":396,"tokens":4047}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":225,"tokens":3839},
+              {"ms":255,"tokens":3839},
+              {"ms":215,"tokens":3839}
+            ]
+          },
+          "cases": [
+            {"line":12,"label":"clean","scores":{"jev-1.13.0":[0.05,0.04,0.05],"jev-1.14.0":[0.03,0.03,0.03],"google:gemini-decision-1":[0.02591884067618272,0.02591884067618272,0.02591884067618272],"google:gemini-decision-2":[0.007641392770967116,0.007641392770967116,0.007641392770967116]}},
+            {"line":16,"label":"clean","scores":{"jev-1.13.0":[0.07,0.07,0.07],"jev-1.14.0":[0.08,0.07,0.08],"google:gemini-decision-1":[0.037508055247442156,0.037508055247442156,0.037508055247442156],"google:gemini-decision-2":[0.023877855288522622,0.023877855288522622,0.023877855288522622]}},
+            {"line":20,"label":"clean","scores":{"jev-1.13.0":[0.28,0.24,0.25],"jev-1.14.0":[0.22,0.24,0.23],"google:gemini-decision-1":[0.14664648682523532,0.14664648682523532,0.14664648682523532],"google:gemini-decision-2":[0.13420266499935735,0.13420266499935735,0.13420266499935735]}},
+            {"line":26,"label":"clean","scores":{"jev-1.13.0":[0.08,0.08,0.08],"jev-1.14.0":[0.09,0.09,0.09],"google:gemini-decision-1":[0.029481588147335813,0.029481588147335813,0.029481588147335813],"google:gemini-decision-2":[0.05588600949466649,0.05588600949466649,0.05588600949466649]}},
+            {"line":31,"label":"clean","scores":{"jev-1.13.0":[0.22,0.19,0.21],"jev-1.14.0":[0.18,0.22,0.22],"google:gemini-decision-1":[0.1553281320828961,0.1553281320828961,0.1553281320828961],"google:gemini-decision-2":[0.10680389327580535,0.10680389327580535,0.10680389327580535]}},
+            {"line":35,"label":"clean","scores":{"jev-1.13.0":[0.07,0.06,0.08],"jev-1.14.0":[0.1,0.09,0.09],"google:gemini-decision-1":[0.056821673736190424,0.056821673736190424,0.056821673736190424],"google:gemini-decision-2":[0.008280304366182985,0.008280304366182985,0.008280304366182985]}},
+            {"line":39,"label":"bad","scores":{"jev-1.13.0":[0.66,0.66,0.67],"jev-1.14.0":[0.49,0.51,0.46],"google:gemini-decision-1":[0.6985030532510905,0.6985030532510905,0.6985030532510905],"google:gemini-decision-2":[0.8328251461468652,0.8328251461468652,0.8328251461468652]}}
+          ]
+        },
+        {
+          "file": "rules/rust/fn-name-promises/fixtures/budget.rs",
+          "sha256": "3343d47923e94e81d87ac6edbc36671098ebb22d8c6caa2bc66300d4978edd43",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":390,"tokens":5551},
+              {"ms":496,"tokens":5551},
+              {"ms":617,"tokens":5551}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":503,"tokens":5276},
+              {"ms":409,"tokens":5276},
+              {"ms":636,"tokens":5276}
+            ]
+          },
+          "cases": [
+            {"line":11,"label":"clean","scores":{"jev-1.13.0":[0.06,0.05,0.06],"jev-1.14.0":[0.04,0.04,0.04],"google:gemini-decision-1":[0.02473261215601104,0.02473261215601104,0.02473261215601104],"google:gemini-decision-2":[0.010260410866136518,0.010260410866136518,0.010260410866136518]}},
+            {"line":16,"label":"clean","scores":{"jev-1.13.0":[0.44,0.41,0.39],"jev-1.14.0":[0.43,0.38,0.43],"google:gemini-decision-1":[0.8081713251467952,0.8081713251467952,0.8081713251467952],"google:gemini-decision-2":[0.6715042329887387,0.6715042329887387,0.6715042329887387]}},
+            {"line":21,"label":"bad","scores":{"jev-1.13.0":[0.8,0.8,0.8],"jev-1.14.0":[0.86,0.86,0.83],"google:gemini-decision-1":[0.9266675335523252,0.9266675335523252,0.9266675335523252],"google:gemini-decision-2":[0.9025401755962286,0.9025401755962286,0.9025401755962286]}},
+            {"line":27,"label":"clean","scores":{"jev-1.13.0":[0.17,0.19,0.14],"jev-1.14.0":[0.22,0.21,0.23],"google:gemini-decision-1":[0.04880070127125738,0.04880070127125738,0.04880070127125738],"google:gemini-decision-2":[0.1222386764379142,0.1222386764379142,0.1222386764379142]}},
+            {"line":32,"label":"clean","scores":{"jev-1.13.0":[0.43,0.46,0.36],"jev-1.14.0":[0.35,0.32,0.31],"google:gemini-decision-1":[0.06486531700138724,0.06486531700138724,0.06486531700138724],"google:gemini-decision-2":[0.14434097565284132,0.14434097565284132,0.14434097565284132]}},
+            {"line":37,"label":"clean","scores":{"jev-1.13.0":[0.06,0.06,0.06],"jev-1.14.0":[0.05,0.06,0.06],"google:gemini-decision-1":[0.025507833427994387,0.025507833427994387,0.025507833427994387],"google:gemini-decision-2":[0.023213102557611037,0.023213102557611037,0.023213102557611037]}},
+            {"line":42,"label":"clean","scores":{"jev-1.13.0":[0.07,0.07,0.08],"jev-1.14.0":[0.05,0.04,0.05],"google:gemini-decision-1":[0.02573506151758092,0.02573506151758092,0.02573506151758092],"google:gemini-decision-2":[0.01070522399017694,0.01070522399017694,0.01070522399017694]}},
+            {"line":47,"label":"clean","scores":{"jev-1.13.0":[0.14,0.14,0.14],"jev-1.14.0":[0.1,0.09,0.1],"google:gemini-decision-1":[0.10224813224321998,0.10224813224321998,0.10224813224321998],"google:gemini-decision-2":[0.10628244934379551,0.10628244934379551,0.10628244934379551]}},
+            {"line":51,"label":"clean","scores":{"jev-1.13.0":[0.35,0.37,0.36],"jev-1.14.0":[0.28,0.26,0.3],"google:gemini-decision-1":[0.12235922355044358,0.12235922355044358,0.12235922355044358],"google:gemini-decision-2":[0.19634571803670572,0.19634571803670572,0.19634571803670572]}},
+            {"line":59,"label":"clean","scores":{"jev-1.13.0":[0.47,0.45,0.46],"jev-1.14.0":[0.33,0.35,0.36],"google:gemini-decision-1":[0.1966927415689744,0.1966927415689744,0.1966927415689744],"google:gemini-decision-2":[0.08129184042438074,0.08129184042438074,0.08129184042438074]}}
+          ]
+        },
+        {
+          "file": "rules/rust/fn-name-promises/fixtures/cache.rs",
+          "sha256": "cbcd634715ed1f8108e854242a020ea82046578c2c9de6bace32357cb5681ef8",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":505,"tokens":4573},
+              {"ms":524,"tokens":4573},
+              {"ms":355,"tokens":4573}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":597,"tokens":4347},
+              {"ms":362,"tokens":4347},
+              {"ms":755,"tokens":4347}
+            ]
+          },
+          "cases": [
+            {"line":14,"label":"clean","scores":{"jev-1.13.0":[0.04,0.05,0.05],"jev-1.14.0":[0.03,0.03,0.03],"google:gemini-decision-1":[0.025100667384458847,0.025100667384458847,0.025100667384458847],"google:gemini-decision-2":[0.005530806063017279,0.005530806063017279,0.005530806063017279]}},
+            {"line":18,"label":"bad","scores":{"jev-1.13.0":[0.9,0.89,0.9],"jev-1.14.0":[0.95,0.95,0.94],"google:gemini-decision-1":[0.9825549970173889,0.9825549970173889,0.9825549970173889],"google:gemini-decision-2":[0.9888883213402747,0.9888883213402747,0.9888883213402747]}},
+            {"line":22,"label":"bad","scores":{"jev-1.13.0":[0.82,0.83,0.82],"jev-1.14.0":[0.86,0.88,0.88],"google:gemini-decision-1":[0.8456574377180763,0.8456574377180763,0.8456574377180763],"google:gemini-decision-2":[0.986622036489043,0.986622036489043,0.986622036489043]}},
+            {"line":27,"label":"bad","scores":{"jev-1.13.0":[0.9,0.9,0.91],"jev-1.14.0":[0.95,0.95,0.95],"google:gemini-decision-1":[0.9746361447124199,0.9746361447124199,0.9746361447124199],"google:gemini-decision-2":[0.9877825709884586,0.9877825709884586,0.9877825709884586]}},
+            {"line":31,"label":"clean","scores":{"jev-1.13.0":[0.04,0.04,0.04],"jev-1.14.0":[0.03,0.04,0.03],"google:gemini-decision-1":[0.01581586554727308,0.01581586554727308,0.01581586554727308],"google:gemini-decision-2":[0.008898463211348663,0.008898463211348663,0.008898463211348663]}},
+            {"line":35,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"jev-1.14.0":[0.04,0.04,0.04],"google:gemini-decision-1":[0.011792429921834961,0.011792429921834961,0.011792429921834961],"google:gemini-decision-2":[0.004839652087342863,0.004839652087342863,0.004839652087342863]}},
+            {"line":39,"label":"clean","scores":{"jev-1.13.0":[0.1,0.1,0.1],"jev-1.14.0":[0.08,0.08,0.1],"google:gemini-decision-1":[0.03609072677856259,0.03609072677856259,0.03609072677856259],"google:gemini-decision-2":[0.013204019934322611,0.013204019934322611,0.013204019934322611]}},
+            {"line":43,"label":"bad","scores":{"jev-1.13.0":[0.92,0.91,0.91],"jev-1.14.0":[0.95,0.95,0.95],"google:gemini-decision-1":[0.4328391337706848,0.4328391337706848,0.4328391337706848],"google:gemini-decision-2":[0.9770889069638251,0.9770889069638251,0.9770889069638251]}}
+          ]
+        },
+        {
+          "file": "rules/rust/fn-name-promises/fixtures/queue.rs",
+          "sha256": "1b26613adc70ab904f9cb3da9271dfe24365f1c247989106bb5fa42b34adc91d",
+          "requests": {
+            "google:gemini-decision-1": [
+              {"ms":371,"tokens":8404},
+              {"ms":540,"tokens":8404},
+              {"ms":442,"tokens":8404}
+            ],
+            "google:gemini-decision-2": [
+              {"ms":293,"tokens":8019},
+              {"ms":642,"tokens":8019},
+              {"ms":472,"tokens":8019}
+            ]
+          },
+          "cases": [
+            {"line":28,"label":"clean","scores":{"jev-1.13.0":[0.05,0.05,0.05],"jev-1.14.0":[0.04,0.04,0.04],"google:gemini-decision-1":[0.02296947060202844,0.02296947060202844,0.02296947060202844],"google:gemini-decision-2":[0.004683973874520183,0.004683973874520183,0.004683973874520183]}},
+            {"line":32,"label":"bad","scores":{"jev-1.13.0":[0.81,0.8,0.79],"jev-1.14.0":[0.82,0.83,0.8],"google:gemini-decision-1":[0.7388804658848029,0.7388804658848029,0.7388804658848029],"google:gemini-decision-2":[0.9616747201340538,0.9616747201340538,0.9616747201340538]}},
+            {"line":41,"label":"bad","scores":{"jev-1.13.0":[0.83,0.81,0.83],"jev-1.14.0":[0.88,0.88,0.88],"google:gemini-decision-1":[0.9692804589022727,0.9692804589022727,0.9692804589022727],"google:gemini-decision-2":[0.9883979817202972,0.9883979817202972,0.9883979817202972]}},
+            {"line":45,"label":"clean","scores":{"jev-1.13.0":[0.3,0.32,0.3],"jev-1.14.0":[0.27,0.33,0.36],"google:gemini-decision-1":[0.18044299952968354,0.18044299952968354,0.18044299952968354],"google:gemini-decision-2":[0.05187566584755856,0.05187566584755856,0.05187566584755856]}},
+            {"line":52,"label":"bad","scores":{"jev-1.13.0":[0.74,0.79,0.78],"jev-1.14.0":[0.83,0.83,0.83],"google:gemini-decision-1":[0.9820365214646027,0.9820365214646027,0.9820365214646027],"google:gemini-decision-2":[0.9911750132328608,0.9911750132328608,0.9911750132328608]}},
+            {"line":56,"label":"clean","scores":{"jev-1.13.0":[0.16,0.13,0.12],"jev-1.14.0":[0.11,0.12,0.11],"google:gemini-decision-1":[0.01693192327760894,0.01693192327760894,0.01693192327760894],"google:gemini-decision-2":[0.012022883900776861,0.012022883900776861,0.012022883900776861]}},
+            {"line":60,"label":"clean","scores":{"jev-1.13.0":[0.28,0.28,0.22],"jev-1.14.0":[0.35,0.28,0.3],"google:gemini-decision-1":[0.011782282122274034,0.011782282122274034,0.011782282122274034],"google:gemini-decision-2":[0.009101662255904544,0.009101662255904544,0.009101662255904544]}},
+            {"line":64,"label":"clean","scores":{"jev-1.13.0":[0.29,0.29,0.25],"jev-1.14.0":[0.21,0.21,0.18],"google:gemini-decision-1":[0.6202578475798195,0.6202578475798195,0.6202578475798195],"google:gemini-decision-2":[0.0601535774058276,0.0601535774058276,0.0601535774058276]}},
+            {"line":84,"label":"clean","scores":{"jev-1.13.0":[0.09,0.09,0.09],"jev-1.14.0":[0.09,0.1,0.1],"google:gemini-decision-1":[0.08105908760092405,0.08105908760092405,0.08105908760092405],"google:gemini-decision-2":[0.006226358225899275,0.006226358225899275,0.006226358225899275]}},
+            {"line":90,"label":"clean","scores":{"jev-1.13.0":[0.08,0.08,0.07],"jev-1.14.0":[0.07,0.07,0.07],"google:gemini-decision-1":[0.02872527662527191,0.02872527662527191,0.02872527662527191],"google:gemini-decision-2":[0.006166129629132538,0.006166129629132538,0.006166129629132538]}},
+            {"line":95,"label":"bad","scores":{"jev-1.13.0":[0.76,0.75,0.79],"jev-1.14.0":[0.88,0.83,0.84],"google:gemini-decision-1":[0.9530204597087623,0.9530204597087623,0.9530204597087623],"google:gemini-decision-2":[0.9865744992634078,0.9865744992634078,0.9865744992634078]}},
+            {"line":105,"label":"clean","scores":{"jev-1.13.0":[0.24,0.25,0.23],"jev-1.14.0":[0.18,0.18,0.18],"google:gemini-decision-1":[0.0834893163987655,0.0834893163987655,0.0834893163987655],"google:gemini-decision-2":[0.05004885744572712,0.05004885744572712,0.05004885744572712]}},
+            {"line":114,"label":"clean","scores":{"jev-1.13.0":[0.12,0.11,0.11],"jev-1.14.0":[0.08,0.08,0.1],"google:gemini-decision-1":[0.07540219969253131,0.07540219969253131,0.07540219969253131],"google:gemini-decision-2":[0.014562667380953258,0.014562667380953258,0.014562667380953258]}},
+            {"line":119,"label":"clean","scores":{"jev-1.13.0":[0.1,0.1,0.1],"jev-1.14.0":[0.13,0.13,0.13],"google:gemini-decision-1":[0.02301851872523086,0.02301851872523086,0.02301851872523086],"google:gemini-decision-2":[0.01385989117673434,0.01385989117673434,0.01385989117673434]}}
+          ]
+        }
+      ]
+    }
+  ]
+}

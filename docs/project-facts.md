@@ -4,7 +4,7 @@
 
 ## Package identity
 
-The package is `jev-lint` at version `0.10.0`.
+The package is `jev-lint` at version `0.11.0`.
 
 ## Rule catalog
 
@@ -99,6 +99,7 @@ The published files include:
 - `README.md`
 - `README-ja.md`
 - `docs/model-comparison-2026-11.md`
+- `docs/model-comparison-2026-12.md`
 - `SECURITY.md`
 - `RULES.md`
 - `CHANGELOG.md`
