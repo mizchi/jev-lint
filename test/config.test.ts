@@ -16,6 +16,33 @@ const writeConfig = (dir: string, body: string): string => {
   return p;
 };
 
+test("config: explicit models take precedence over credential-based inference", () => {
+  const previous = { ...process.env };
+  try {
+    delete process.env.JEV_LINT_MODEL;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    for (const apiKeyEnv of ["GEMINI_API_KEY", "OPENROUTER_API_KEY"]) {
+      const explicit = configurable({ model: "jev-1.14.0" });
+      applyConfig(explicit, { apiKeyEnv }, new Set(["--model"]));
+      assert.equal(explicit.model, "jev-1.14.0");
+      const configured = configurable();
+      applyConfig(configured, { model: "jev-1.14.0", apiKeyEnv }, new Set());
+      assert.equal(configured.model, "jev-1.14.0");
+      const overridden = configurable({ model: "jev-1.14.0" });
+      applyConfig(overridden, { model: "google:gemini-decision-1", apiKeyEnv }, new Set(["--model"]));
+      assert.equal(overridden.model, "jev-1.14.0");
+      const inferred = configurable();
+      applyConfig(inferred, { apiKeyEnv }, new Set());
+      assert.equal(inferred.model, apiKeyEnv === "GEMINI_API_KEY" ? "google:gemini-decision-1" : "openrouter:typesafe/jev-1.14");
+    }
+  } finally {
+    for (const key of ["JEV_LINT_MODEL", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]) {
+      if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
+    }
+  }
+});
+
 test("config: a valid file parses into every setting it names", () => {
   const dir = mkdtempSync(join(tmpdir(), "jev-lint-cfg-"));
   try {
@@ -318,6 +345,22 @@ function stubNpx(code: number): string {
   writeFileSync(join(dir, "npx"), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
   return dir;
 }
+
+await testAsync("config: generated hooks run with only the Gemini API key", async () => {
+  const dir = stubNpx(1);
+  try {
+    writeFileSync(join(dir, "git"), "#!/bin/sh\necho main\n", { mode: 0o755 });
+    for (const body of [initialHook(), initialPushHook()]) {
+      const script = join(dir, "hook"); writeFileSync(script, body);
+      let status = 0;
+      try {
+        execFileSync("sh", [script], { cwd: dir, stdio: "pipe", env: { ...process.env,
+          PATH: `${dir}:${process.env.PATH}`, TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "fixture" } });
+      } catch (error: unknown) { status = (error as { status: number }).status; }
+      assert.equal(status, 1);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 /** Run a hook body with `sh`, a stub `npx` on PATH, and a key set; the exit code, without throwing. */
 function runBody(scriptPath: string, cwd: string, npxDir: string): number {

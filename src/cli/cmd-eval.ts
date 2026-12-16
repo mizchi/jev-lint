@@ -4,11 +4,12 @@
  */
 import { writeFileSync } from "node:fs";
 import { relative } from "node:path";
-import { compareEvals, discoverEvals, draftsChanged, loadSuite, planEval, readEvalRecord, recordedAts, runEval, scoreEval, unanswered } from "../evals.ts";
+import { compareEvals, discoverEvals, draftsChanged, evaluationModel, loadSuite, planEval, readEvalRecord, recordedAts, runEval, scoreEval, unanswered } from "../evals.ts";
 import type { CaseScore, EvalDiff, EvalRecord, EvalScore, EvalSuite } from "../evals.ts";
 import type { AskClient } from "../jev.ts";
 import { ruleSources } from "../rules.ts";
-import { createModelClient, modelSpec } from "../model.ts";
+import { modelSpec, modelRules } from "../model.ts";
+import { configuredClient } from "./context.ts";
 import type { Options, Log } from "./args.ts";
 
 /**
@@ -35,8 +36,10 @@ export async function cmdEval(opts: Options, out: Log, log: Log, client: AskClie
   let failed = 0;
   let missingVerdicts = false;
   const results: Array<Record<string, unknown>> = [];
+  const model = evaluationModel({ client, model: opts.model });
   for (const suite of suites) {
-    const { rules, labels, errors } = loadSuite(suite, opts.languages);
+    const { rules: original, labels, errors } = loadSuite(suite, opts.languages);
+    const rules = modelRules(original, model, opts.ruleSettings ?? {});
     for (const e of errors) log(`${suite.name}: ${e}`);
     if (errors.length > 0 || rules.length === 0) {
       failed += 1;
@@ -78,8 +81,9 @@ export async function cmdEval(opts: Options, out: Log, log: Log, client: AskClie
           repeat: opts.repeat,
           cutoffs: opts.at,
           concurrency: opts.concurrency,
-          model: opts.model,
-          client: client ?? createModelClient({ model: opts.model, baseUrl: opts.baseUrl }),
+          model,
+          ruleSettings: opts.ruleSettings ?? {},
+          client: client ?? configuredClient(opts),
           languages: opts.languages,
           log: (line) => {
             if (!opts.quiet) log(line);

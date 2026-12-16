@@ -143,7 +143,8 @@
   ],
   "scripts": {
     "build": "tsc && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
-    "typecheck": "tsc -p tsconfig.check.json",
+    "typecheck": "npm run lint:config && tsc -p tsconfig.check.json",
+    "lint:config": "node --experimental-strip-types tools/config-boundaries.ts",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "test": "node --experimental-strip-types test/test.ts",
     "test:dist": "npm run build && node dist/cli.js rules > /dev/null && node dist/cli.js check --dry-run --cache none > /dev/null && node dist/cli.js eval --replay > /dev/null && node dist/cli.js introspect test/fixtures/cookbook --dry-run > /dev/null && echo \"built cli ok\"",

@@ -4,11 +4,9 @@ import { randomUUID } from "node:crypto";
 import { CONFIG_NAMES } from "../config.ts";
 import { loadRules, ruleSources } from "../rules.ts";
 import type { AskClient } from "../jev.ts";
-import { OPENROUTER_JEV } from "../openrouter.ts";
-import { createModelClient, modelSpec } from "../model.ts";
 import { prepareIntrospection, introspect, parseIntrospectionReport, introspectionConfig, INTROSPECTION_DEFAULT_EXCLUDES, type IntrospectionReport } from "../introspection.ts";
 import { isExcludedBy } from "../files.ts";
-import { standaloneModel } from "./context.ts";
+import { configuredClient, standaloneOptions } from "./context.ts";
 import { confirmExecution, type Confirm } from "./confirm.ts";
 import type { Options, Log } from "./args.ts";
 
@@ -49,16 +47,11 @@ export async function cmdIntrospect(opts: Options, out: Log, log: Log, client: A
       try { report = parseIntrospectionReport(JSON.parse(readFileSync(record!, "utf8")), input); }
       catch { log("introspection record is invalid or stale; run introspect --record again"); return 3; }
     } else {
-      const requested = standaloneModel(opts, cwd);
-      const spec = modelSpec(requested, opts.baseUrl);
-      if (spec.provider === "openrouter" && spec.model !== OPENROUTER_JEV) {
-        if (opts.model !== null || requested === null) throw new Error("experimental OpenRouter models are available for lint verdicts; starter selection remains on Jev");
-        opts.model = `openrouter:${OPENROUTER_JEV}`;
-      } else opts.model = requested;
+      opts = standaloneOptions(opts, cwd, { starter: true });
       const stopped = await confirmExecution(opts, client, out, log, confirm);
       if (stopped !== null) return stopped;
       const unchanged = () => prepare().snapshotDigest === input.snapshotDigest;
-      report = await introspect(input, { client: client ?? createModelClient({ model: opts.model, baseUrl: opts.baseUrl,
+      report = await introspect(input, { client: client ?? configuredClient(opts, {
         budget: { maxRequests: 32, maxInputTokens: 400000, maxUsd: 0.05, maxMs: 300000 },
         beforeSend: async () => { if (!unchanged()) throw new Error("project inventory or rule catalog changed"); },
       }), snapshotCheck: unchanged });

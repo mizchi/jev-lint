@@ -6,7 +6,6 @@
  * resolve the targets, run -- and the rest take the options as parsed.
  */
 import { readFileSync } from "node:fs";
-import { precommitRules } from "../config.ts";
 import { parseArgs, USAGE, type Deps, type Log } from "./args.ts";
 import { cmdCalibrate, cmdGaps } from "./cmd-calibrate.ts";
 import { cmdCheck } from "./cmd-check.ts";
@@ -106,7 +105,10 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   if (command === "baseline" || command === "report") return cmdArtifact(command, opts, out, log);
   if (opts.format === "sarif" && (opts.dryRun || !["auto", "check", "review", "run", "scan", "replay"].includes(command))) { log("SARIF supports auto, check, review, scan and replay results; use JSON for plans"); return 2; }
 
-  const context = resolveContext(opts, rest, log, { migrate: !(command === "ledger" && opts.paths[0] === "migrate") });
+  const context = resolveContext(opts, rest, log, {
+    migrate: !(command === "ledger" && opts.paths[0] === "migrate"),
+    precommit: opts.staged && (command === "review" || command === "commits"),
+  });
   if (!context) return 2;
   const { config, configPath, baseDir, argPaths, cachePath } = context;
   if (command === "ledger") return cmdLedger({ ...opts, paths: argPaths }, out, log, { baseDir, cachePath });
@@ -130,11 +132,6 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
     () => cmdEval({ ...opts, paths: argPaths }, out, log, client, baseDir),
     opts.dryRun || opts.compare || opts.replay || (opts.accept && opts.acceptLast),
   );
-
-  if (opts.staged && (command === "review" || command === "commits") && config.hooks?.precommit) {
-    opts.ruleSettings = precommitRules(config);
-    if (!opts.quiet) log(`using hooks.precommit rules (${config.hooks.precommit.extends ? "extends" : "independent"})`);
-  }
 
   const selected = selectForRun(command, opts, config, argPaths, log, baseDir, configPath !== null);
   if (!selected) return 2;

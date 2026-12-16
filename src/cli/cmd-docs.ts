@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { answeringModel, createModelClient } from "../model.ts";
+import { answeringModel } from "../model.ts";
 import type { AskClient } from "../jev.ts";
 import { prepareDocuments, scanDocuments, replayDocuments, loadDocumentLedger, parseDocumentManifest, documentExitCode, DEFAULT_DOCUMENT_LEDGER, type DocumentReport } from "../documents.ts";
 import { describeMigration, legacyRecordDir, migrateLegacyFile } from "../legacy-ledger.ts";
-import { standaloneModel } from "./context.ts";
+import { configuredClient, standaloneOptions } from "./context.ts";
 import { confirmExecution, type Confirm } from "./confirm.ts";
 import type { Options, Log } from "./args.ts";
 
@@ -51,13 +51,13 @@ export async function cmdDocs(opts: Options, out: Log, log: Log, client: AskClie
     let report: DocumentReport;
     if (opts.replay) {
       // Keyed on the id the scanning client reported, e.g. `typesafe/jev-1.14` for `openrouter:typesafe/jev-1.14`.
-      report = replayDocuments(input, ledger, { model: client ? client.model : answeringModel(standaloneModel(opts, process.cwd()), opts.baseUrl) });
+      report = replayDocuments(input, ledger, { model: client ? client.model : answeringModel(standaloneOptions(opts, process.cwd()).model, opts.baseUrl) });
     } else {
-      opts.model = standaloneModel(opts, process.cwd());
+      opts = standaloneOptions(opts, process.cwd());
       const stopped = await confirmExecution(opts, client, out, log, confirm);
       if (stopped !== null) return stopped;
       const unchanged = () => prepareDocuments(loadManifest()).snapshotDigest === input.snapshotDigest;
-      const asker = client ?? createModelClient({ model: opts.model, baseUrl: opts.baseUrl,
+      const asker = client ?? configuredClient(opts, {
         beforeSend: async () => { if (!unchanged()) throw new Error("documentation snapshot changed"); },
         budget: { maxRequests: 200, maxInputTokens: 400000, maxUsd: 0.05, maxMs: 300000 },
       });

@@ -8,9 +8,11 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
-import { applyConfig, findConfig, loadConfig, modelWithKeyEnv, type Config } from "../config.ts";
+import { applyConfig, bindApiKeyEnv, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
-import { modelCachePath, modelSpec } from "../model.ts";
+import { createModelClient, modelCachePath, modelSpec } from "../model.ts";
+import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
+import type { AskClient, JevOptions } from "../jev.ts";
 import { describeMigration, legacyCacheDir, legacyCacheFileFor, migrateLegacyFile } from "../legacy-ledger.ts";
 
 /**
@@ -45,7 +47,7 @@ export interface Context {
 }
 
 /** Null when the configuration is unusable, after saying why; `main` then exits 2. */
-export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true }: { migrate?: boolean } = {}): Context | null {
+export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false }: { migrate?: boolean; precommit?: boolean } = {}): Context | null {
   // Parsed defaults cannot reveal which flags were passed. Both the config
   // and the cache environment override must preserve explicit CLI choices.
   const explicit = new Set(rest.filter((a) => a.startsWith("-")));
@@ -73,6 +75,11 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   if (configErrors.length > 0) return null;
   for (const w of configWarnings) log(`config warning: ${w}`);
   applyConfig(opts, config, explicit);
+  if (precommit && config.hooks?.precommit) {
+    Object.assign(opts, { ruleSettings: precommitRules(config) });
+    if (!opts.quiet) log(`using hooks.precommit rules (${config.hooks.precommit.extends ? "extends" : "independent"})`);
+  }
+  protectSettings(opts);
   const envCache = process.env.JEV_LINT_CACHE;
   if (envCache && !explicit.has("--cache") && !explicit.has("-c")) opts.cache = envCache;
   if (configPath && !opts.quiet) log(`using ${configPath}`);
@@ -93,13 +100,52 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
 
 /** Docs and introspection have their own inputs, but use the project's model selection. */
 export function standaloneModel(opts: Options, directory: string): string | null {
-  if (opts.config === "none") return opts.model;
+  return standaloneSelection(opts, directory).model;
+}
+
+function standaloneSelection(opts: Options, directory: string): ModelSelection & { apiKeyEnv?: string } {
+  if (opts.config === "none") return resolveModelSelection(opts.model);
   const { config, errors } = loadConfig(opts.config ?? findConfig(directory));
   if (errors.length) {
     if (opts.config) throw new Error(errors.join("\n"));
     // Introspection can propose a replacement for a malformed project config.
     // Only a valid project config can authorize its provider.
-    return opts.model;
+    return resolveModelSelection(opts.model);
   }
-  return modelWithKeyEnv(opts.model ?? config.model ?? null, config.apiKeyEnv);
+  return { ...resolveModelSelection(opts.model, config), apiKeyEnv: config.apiKeyEnv };
+}
+
+function protectSettings(opts: Options): Options {
+  const ruleSettings = opts.ruleSettings === null ? null : Object.freeze(Object.fromEntries(
+    Object.entries(opts.ruleSettings).map(([id, setting]) => [id, Object.freeze({ ...setting })]),
+  ));
+  for (const [name, value] of Object.entries({ model: opts.model, ruleSettings, at: Object.freeze({ ...opts.at }) })) {
+    Object.defineProperty(opts, name, { value, writable: false, configurable: false, enumerable: true });
+  }
+  return opts;
+}
+
+export function standaloneOptions(opts: Options, directory: string, { starter = false }: { starter?: boolean } = {}): Options {
+  const selection = standaloneSelection(opts, directory);
+  let model = selection.model;
+  if (starter) {
+    const spec = modelSpec(model, opts.baseUrl);
+    if (spec.provider === "google") throw new Error("Google starter selection is not supported; use run or check with configured rules.");
+    if (spec.provider === "openrouter" && spec.model !== OPENROUTER_JEV) {
+      if (selection.source !== "config") throw new Error("experimental OpenRouter models are available for lint verdicts; starter selection remains on Jev");
+      model = `openrouter:${OPENROUTER_JEV}`;
+    }
+  }
+  bindApiKeyEnv(selection.apiKeyEnv, model);
+  return protectSettings({ ...opts, model });
+}
+
+export function automaticStarterOptions(opts: Options): Options {
+  const spec = modelSpec(opts.model, opts.baseUrl);
+  const model = spec.provider === "openrouter" && spec.model !== FREE_DECIDER ? `openrouter:${OPENROUTER_JEV}` : opts.model;
+  return protectSettings({ ...opts, model, baseUrl: spec.provider === "openrouter" ? null : opts.baseUrl });
+}
+
+export function configuredClient(opts: Options, request: Omit<JevOptions, "model" | "baseUrl"> = {}): AskClient {
+  return createModelClient({ ...request, model: opts.model, baseUrl: opts.baseUrl });
 }

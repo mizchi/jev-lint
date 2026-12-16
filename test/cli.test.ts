@@ -15,8 +15,7 @@ test("cli: a bare config rule warns while a qualified rule selects quietly", () 
   const shipped = join(realpathSync("."), "rules");
   const select = (name: string) => {
     const said: string[] = [];
-    const opts = parseArgs(["-R", shipped], { color: false });
-    opts.ruleSettings = { [name]: { enabled: true } };
+    const opts = { ...parseArgs(["-R", shipped], { color: false }), ruleSettings: { [name]: { enabled: true } } };
     const result = selectForRun("check", opts, { files: ["src"] }, [], (message) => said.push(message), process.cwd(), true);
     return { result, said };
   };

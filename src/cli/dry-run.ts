@@ -30,6 +30,7 @@ export function printDryRun(result: RunResult, rules: Rule[], opts: Options, out
   if (result.batches.length > 40) out(`  … and ${result.batches.length - 40} more`);
   out(`~${tokens.toLocaleString()} input tokens, ~$${((tokens / 1e6) * price).toFixed(5)}`);
   if (modelSpec(opts.model).provider === "openrouter") out("Estimate uses the Jev token estimator before provider splitting; repeated state can add input. Live cost comes from usage.cost.");
+  if (modelSpec(opts.model).provider === "google") out("Google cost estimates use input tokens at the published paid rate. Live reports use token counts returned by Google.");
   // Per rule, dearest first: which rule to drop, or run alone, is a
   // decision the total cannot inform.
   if (rules.length > 1 && result.batches.length > 0) {
@@ -130,6 +131,7 @@ export function dryRunDocument(result: RunResult, rules: Rule[], opts: Options):
     tokens,
     usd: (tokens / 1e6) * modelSpec(opts.model).inputUsdPerMillion,
     ...(modelSpec(opts.model).provider === "openrouter" ? { estimateNote: "Jev token estimator before provider splitting; repeated state can add input. Live cost uses usage.cost." } : {}),
+    ...(modelSpec(opts.model).provider === "google" ? { estimateNote: "Google cost estimates use input tokens at the published paid rate. Live reports use token counts returned by Google." } : {}),
     retry: result.retry ?? 1,
     batches: result.batches.map((b) => ({
       file: b.file,
