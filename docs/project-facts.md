@@ -4,7 +4,7 @@
 
 ## Package identity
 
-The package is `jev-lint` at version `0.10.0`.
+The package is `jev-lint` at version `0.11.0`.
 
 ## Rule catalog
 
