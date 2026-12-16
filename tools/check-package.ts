@@ -9,7 +9,7 @@ const cwd = process.cwd(), args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== "--out-dir" || !args[1])) throw new Error("use check-package.ts [--out-dir <path>]");
 const scratch = mkdtempSync(join(tmpdir(), "jev-package-")), output = args.length ? resolve(args[1]) : scratch;
 const env = { ...process.env };
-for (const name of Object.keys(env)) if (/^(?:OPENROUTER|TYPESAFE|TYPESAFEAI|JEV_LINT)_/.test(name) || ["NPM_TOKEN", "NODE_AUTH_TOKEN", "NODE_PATH", "NODE_OPTIONS"].includes(name)) delete env[name];
+for (const name of Object.keys(env)) if (/^(?:GEMINI|OPENROUTER|TYPESAFE|TYPESAFEAI|JEV_LINT)_/.test(name) || ["NPM_TOKEN", "NODE_AUTH_TOKEN", "NODE_PATH", "NODE_OPTIONS"].includes(name)) delete env[name];
 const run = (command: string, argv: string[], directory: string) => execFileSync(command, argv, { cwd: directory, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 180000 });
 try {
   mkdirSync(output, { recursive: true });
@@ -79,6 +79,11 @@ assert.match(readFileSync('api-review/' + surface.file, 'utf8'), /func Encode/);
 assert.equal(cli(['run', 'text/public-api-surface', 'api-review', '--no-config', '--dry-run', '--json']).subjects, 1);
 const plan = cli(['check', 'src', '--no-config', '--cache', 'none', '-R', 'node_modules/jev-lint/rules/typescript/fn-name-promises', '--dry-run', '--json']);
 assert.ok(plan.subjects > 0); assert.equal(plan.dryRun, true);
+for (const model of ['google:gemini-decision-1', 'google:gemini-decision-2']) {
+  const google = cli(['run', 'typescript/fn-name-promises', 'src', '--model', model, '--no-config', '--dry-run', '--json']);
+  assert.equal(google.subjects, plan.subjects);
+  assert.match(google.estimateNote, /Google/);
+}
 const startup = cli(['init', '--introspect', '--dry-run', '--json']);
 assert.equal(startup.modelRequests, 0); assert.ok(startup.input.candidates.length > 0); assert.equal(existsSync('.jev-lint.yaml'), false);
 const unavailable = cli(['init', '--introspect', '--json'], 3);

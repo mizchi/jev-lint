@@ -8,11 +8,11 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
-import { applyConfig, bindApiKeyEnv, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
+import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
-import { createModelClient, modelCachePath, modelSpec } from "../model.ts";
+import { createModelClient, modelCachePath, modelSpec, type ModelSpec } from "../model.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
-import type { AskClient, JevOptions } from "../jev.ts";
+import { API_KEY_VARS, fromEnv, type AskClient, type JevOptions } from "../jev.ts";
 import { describeMigration, legacyCacheDir, legacyCacheFileFor, migrateLegacyFile } from "../legacy-ledger.ts";
 
 /**
@@ -79,7 +79,6 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
     Object.assign(opts, { ruleSettings: precommitRules(config) });
     if (!opts.quiet) log(`using hooks.precommit rules (${config.hooks.precommit.extends ? "extends" : "independent"})`);
   }
-  protectSettings(opts);
   const envCache = process.env.JEV_LINT_CACHE;
   if (envCache && !explicit.has("--cache") && !explicit.has("-c")) opts.cache = envCache;
   if (configPath && !opts.quiet) log(`using ${configPath}`);
@@ -92,8 +91,10 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
     log(`${OLD_CACHE_PATH} is 0.4's cache; since 0.5 it is ${DEFAULT_CACHE_PATH}, so delete the old file`);
   }
   let cachePath: string | null;
-  try { modelSpec(opts.model, opts.baseUrl); cachePath = modelCachePath(opts.cache === "none" ? null : resolve(baseDir, opts.cache), opts.model); }
-  catch (error) { log(`model error: ${(error as Error).message}`); return null; }
+  try {
+    protectSettings(opts, config);
+    cachePath = modelCachePath(opts.cache === "none" ? null : resolve(baseDir, opts.cache), opts.model);
+  } catch (error) { log(`model error: ${(error as Error).message}`); return null; }
   if (cachePath) cachePath = migrateCacheSetting(cachePath, opts.dryRun, log, migrate);
   return { config, configPath, baseDir, argPaths, cachePath };
 }
@@ -103,7 +104,7 @@ export function standaloneModel(opts: Options, directory: string): string | null
   return standaloneSelection(opts, directory).model;
 }
 
-function standaloneSelection(opts: Options, directory: string): ModelSelection & { apiKeyEnv?: string } {
+function standaloneSelection(opts: Options, directory: string): ModelSelection & { config?: Config } {
   if (opts.config === "none") return resolveModelSelection(opts.model);
   const { config, errors } = loadConfig(opts.config ?? findConfig(directory));
   if (errors.length) {
@@ -112,14 +113,26 @@ function standaloneSelection(opts: Options, directory: string): ModelSelection &
     // Only a valid project config can authorize its provider.
     return resolveModelSelection(opts.model);
   }
-  return { ...resolveModelSelection(opts.model, config), apiKeyEnv: config.apiKeyEnv };
+  return { ...resolveModelSelection(opts.model, config), config };
 }
 
-function protectSettings(opts: Options): Options {
+// A model override can change providers. Keep each named key with its own provider.
+function keyVariable(config: Config, spec: ModelSpec): string | undefined {
+  const name = config.apiKeyEnv;
+  if (!name || spec.implicitOpenRouter) return undefined;
+  // The native clients already read their canonical variables.
+  if (name === "GEMINI_API_KEY" || name === "OPENROUTER_API_KEY") return undefined;
+  if (API_KEY_VARS.some(key => key === name)) return spec.provider === "jev" ? name : undefined;
+  if (config.model && modelSpec(config.model).provider !== spec.provider) return undefined;
+  return name;
+}
+
+function protectSettings(opts: Options, config: Config = {}): Options {
+  const apiKeyEnv = keyVariable(config, modelSpec(opts.model, opts.baseUrl));
   const ruleSettings = opts.ruleSettings === null ? null : Object.freeze(Object.fromEntries(
     Object.entries(opts.ruleSettings).map(([id, setting]) => [id, Object.freeze({ ...setting })]),
   ));
-  for (const [name, value] of Object.entries({ model: opts.model, ruleSettings, at: Object.freeze({ ...opts.at }) })) {
+  for (const [name, value] of Object.entries({ model: opts.model, apiKeyEnv, ruleSettings, at: Object.freeze({ ...opts.at }) })) {
     Object.defineProperty(opts, name, { value, writable: false, configurable: false, enumerable: true });
   }
   return opts;
@@ -136,8 +149,7 @@ export function standaloneOptions(opts: Options, directory: string, { starter = 
       model = `openrouter:${OPENROUTER_JEV}`;
     }
   }
-  bindApiKeyEnv(selection.apiKeyEnv, model);
-  return protectSettings({ ...opts, model });
+  return protectSettings({ ...opts, model }, selection.config);
 }
 
 export function automaticStarterOptions(opts: Options): Options {
@@ -147,5 +159,11 @@ export function automaticStarterOptions(opts: Options): Options {
 }
 
 export function configuredClient(opts: Options, request: Omit<JevOptions, "model" | "baseUrl"> = {}): AskClient {
-  return createModelClient({ ...request, model: opts.model, baseUrl: opts.baseUrl });
+  const apiKey = opts.apiKeyEnv ? fromEnv([opts.apiKeyEnv]) : null;
+  return createModelClient({ apiKey, ...request, model: opts.model, baseUrl: opts.baseUrl });
+}
+
+export function configuredModel(opts: Options): ModelSpec {
+  const spec = modelSpec(opts.model, opts.baseUrl);
+  return opts.apiKeyEnv && fromEnv([opts.apiKeyEnv]) ? { ...spec, keyAvailable: true } : spec;
 }

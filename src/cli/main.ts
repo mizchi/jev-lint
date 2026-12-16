@@ -10,7 +10,7 @@ import { parseArgs, USAGE, type Deps, type Log } from "./args.ts";
 import { cmdCalibrate, cmdGaps } from "./cmd-calibrate.ts";
 import { cmdCheck } from "./cmd-check.ts";
 import { cmdScan } from "./cmd-scan.ts";
-import { resolveContext } from "./context.ts";
+import { configuredModel, resolveContext } from "./context.ts";
 import { cmdEval } from "./cmd-eval.ts";
 import { cmdInit } from "./cmd-init.ts";
 import { cmdReplay } from "./cmd-replay.ts";
@@ -25,7 +25,6 @@ import { cmdLedger } from "./cmd-ledger.ts";
 import { cmdIntrospect } from "./cmd-introspect.ts";
 import { cmdAuto } from "./cmd-auto.ts";
 import { confirmExecution } from "./confirm.ts";
-import { modelSpec } from "../model.ts";
 
 export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   let command = argv[0] && !argv[0].startsWith("-") ? argv[0] : "auto";
@@ -115,7 +114,7 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   if (command === "auto") return cmdAuto(opts, context, out, log, client, deps.confirm);
   if (command === "doctor") {
     const selected = loadOrDie(opts, log, baseDir, configPath !== null); if (!selected) return 2;
-    const spec = modelSpec(opts.model);
+    const spec = configuredModel(opts);
     const report = doctor({ rules: selected.rules, languages: opts.languages, apiKeyAvailable: spec.keyAvailable, apiKeySetup: spec.setup });
     if (opts.format === "json") out(JSON.stringify(report, null, 2));
     else for (const check of report.checks) out(`${check.id}: ${check.status}${check.remediation ? `; ${check.remediation}` : ""}`);

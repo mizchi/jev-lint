@@ -24,9 +24,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import YAML from "yaml";
 import { OPENROUTER_JEV } from "./openrouter.ts";
-import { GEMINI_MODEL } from "./gemini.ts";
+import { DEFAULT_GEMINI_MODEL } from "./gemini.ts";
 import { GROUP_MODES, LANGUAGES, SEVERITIES, STATE_ARMS } from "./types.ts";
-import { API_KEY_VARS, BASE_URL_VARS, DEFAULT_MODEL, fromEnv } from "./jev.ts";
+import { DEFAULT_MODEL } from "./jev.ts";
 import type { CustomLanguage, CustomLanguages, GroupMode, Severity, StateArm } from "./types.ts";
 
 /** The file names looked for, in order, walking up from the working directory. */
@@ -110,7 +110,7 @@ export function resolveModelSelection(model: string | null, config: Pick<Config,
   const environment = process.env.JEV_LINT_MODEL;
   if (environment !== undefined) return { model: environment, source: "environment" };
   if (config.apiKeyEnv === "GEMINI_API_KEY") {
-    return { model: `google:${GEMINI_MODEL}`, source: "credential" };
+    return { model: `google:${DEFAULT_GEMINI_MODEL}`, source: "credential" };
   }
   if (config.apiKeyEnv === "OPENROUTER_API_KEY") {
     return { model: `openrouter:${OPENROUTER_JEV}`, source: "credential" };
@@ -557,15 +557,6 @@ export function applyConfig(
   if (config.retry && unset("-r", "--retry")) opts.retry = config.retry;
   if (config.unsureBelow !== undefined && unset("--unsure-below")) {
     opts.unsureBelow = config.unsureBelow;
-  }
-  bindApiKeyEnv(config.apiKeyEnv, opts.model);
-  if (opts.baseUrl) process.env[BASE_URL_VARS[0]] = opts.baseUrl;
-}
-
-export function bindApiKeyEnv(apiKeyEnv: string | undefined, model: string | null): void {
-  if (apiKeyEnv && apiKeyEnv !== "OPENROUTER_API_KEY") {
-    const key = fromEnv([apiKeyEnv]);
-    if (key) process.env[model?.startsWith("google:") ? "GEMINI_API_KEY" : API_KEY_VARS[0]] = key;
   }
 }
 

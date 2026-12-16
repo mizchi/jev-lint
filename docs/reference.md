@@ -143,7 +143,7 @@ answers.
 | `--show-subjects` | with `--dry-run`: list every subject with its line, node kind and captures |
 | `--format <fmt>` / `--json` / `--sarif` | `pretty`, `json`, `github`, `sarif`; `--json` is `--format json`. SARIF supports file-based check/review, scan, report and compatible replay results |
 | `--concurrency <n>` / `--batch-size <n>` | default 32 and 256; the client also paces its input tokens against the server's rate limit, see `JEV_LINT_TOKENS_PER_SECOND` |
-| `--model <id>` | Jev model (default: `jev-1.14.0`), offered through OpenRouter when `OPENROUTER_API_KEY` is set, `openrouter:<id>` for a specific OpenRouter decision model, or `google:gemini-decision-1` for [Google](#google-decisions-api); see [OpenRouter model selection](model-comparison-2026-11.md#selecting-a-model) |
+| `--model <id>` | Jev (default `jev-1.14.0`), [OpenRouter](model-comparison-2026-11.md#selecting-a-model) via `OPENROUTER_API_KEY` or `openrouter:<id>`, or [Google](#google-decisions-api) via `google:gemini-decision-1` or `google:gemini-decision-2` |
 | `--quiet` / `--no-color` | |
 
 | `--config <path>` | config file (default: the nearest `.jev-lint.yaml`, searching upwards — any spelling of it is recognised: with or without the dot, with or without the hyphen, `.yaml` or `.yml`; two spellings in one directory are an error, exit 2, since jev-lint will not guess which is in force); `--no-config` ignores it |
@@ -286,9 +286,11 @@ everything n times, **decides on the mean**, and reports how many passes agreed:
 
 ## Google Decisions API
 
-Select `--model google:gemini-decision-1` and set `GEMINI_API_KEY`, issued in
-[Google AI Studio](https://aistudio.google.com/apikey). Use `run <rule> <paths>`
-to check a named rule. Configure `check` and generated Git hooks as follows:
+Set `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey)
+and select `--model google:gemini-decision-1` or `--model google:gemini-decision-2`.
+Setting the key alone leaves the model unchanged. Use `run <rule> <paths>`
+to check a named rule. For `check` and generated Git hooks, choose the model
+and rules in `.jev-lint.yaml`.
 
 ```yaml
 model: google:gemini-decision-1
@@ -297,10 +299,16 @@ rules:
   typescript/fn-name-promises: on
 ```
 
-With the default model setting, `apiKeyEnv: GEMINI_API_KEY` also selects Google.
-With `model: google:gemini-decision-1`, `apiKeyEnv` may name a custom environment
-variable. Store the API key in that environment variable. For generated Git hooks,
-also export the key as `GEMINI_API_KEY` so their credential check can find it.
+If no model is set by flag, configuration or `JEV_LINT_MODEL`, the setting
+`apiKeyEnv: GEMINI_API_KEY` selects Decision 1. With an explicit Google model
+in the configuration, `apiKeyEnv` may name a custom variable. An override
+that switches providers leaves that variable with the configured provider.
+Generated Git hooks also need the key exported as `GEMINI_API_KEY` for their
+credential check. Gemini does not support automatic starter selection.
+
+The library's `run({ rules, paths, model: "google:gemini-decision-2" })` uses
+the same Google client and model-specific cache paths as the CLI. If you
+supply your own `client`, pass its rule thresholds and cache path explicitly.
 
 Requests go to `https://generativelanguage.googleapis.com/v1beta/decisions`.
 The API supports yes/no, choice and score questions with text inputs.
@@ -309,23 +317,26 @@ separate verdict cache and the existing retry, timeout, cancellation and
 request-budget controls. Use `--concurrency` to tune parallel requests for
 your project's quota.
 
-Usage reports and budgets estimate USD from input tokens at the published paid
-rate ($0.10 per million tokens). Live reports use token counts returned by
-Google; dry runs use estimated token counts. Splitting can repeat input.
+Usage reports and budgets estimate USD from input tokens at the
+[published paid rate](https://aistudio.google.com/docs/pricing#gemini-decision)
+of $0.10 per million tokens. Live reports use token counts returned by
+Google. Dry runs estimate token counts. Splitting can repeat input.
 
 For `google:gemini-decision-1`, the default thresholds are 0.55 for
 `typescript/fn-name-promises` and 0.26 for
 `typescript/comment-describes-declaration`. These apply to the evaluated rule
-versions in `run`, `check`, `eval` and `rules`. Other rules and edited versions
-use their rule-defined thresholds.
+versions in `run`, `check`, `eval` and `rules`. Other rules, edited versions
+and all Decision 2 checks use their rule-defined thresholds by default.
+The two models have separate caches. Evaluate Decision 2 on your own fixtures
+before using its scores to block builds.
 
-Set `at` in the configuration to choose a threshold for your project:
+Use `threshold` to set a project-specific cutoff.
 
 ```yaml
 model: google:gemini-decision-1
 files: [src]
 rules:
-  typescript/comment-describes-declaration: { at: 0.63 }
+  typescript/comment-describes-declaration: { threshold: 0.63 }
 ```
 
 For a single invocation, use
@@ -334,7 +345,7 @@ thresholds take precedence over configuration, followed by the model-specific
 default and the rule-defined threshold. Use `eval` on representative labelled
 cases and `calibrate` to select thresholds for your code.
 
-The Google defaults were selected from the training portion of a split added
+The Decision 1 defaults were selected from the training portion of a split added
 for this integration. The split and answers are in
 [the calibration record](../experiments/models/2026-12-google-decisions/calibration.json).
 

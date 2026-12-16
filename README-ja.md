@@ -4,6 +4,8 @@
 
 [Jev](https://typesafe.ai/) — 自然言語の問いに、テキストではなく較正された確率を返す高速な分類器 — を使って、パーサには決められないことを決める lint ツール。
 
+Google AI Studio のキーがあれば、[Gemini でルールを指定して実行できます](#google-decisions-api実験的対応)。
+
 ## Git の追跡ファイルで試す
 
 最初の lint を実行するには、Node.js 24 以上、Git の作業ツリー、**`OPENROUTER_API_KEY` または `TYPESAFE_API_KEY` のどちらか一方**が必要です。使うサービスに合わせて、次のどちらかを実行してください。
@@ -131,17 +133,17 @@ Cloudflare Clef と Clef-flash も、リポジトリを checkout して実験的
 
 ## Google Decisions API（実験的対応）
 
-Google AI Studio の API キーを使い、Gemini Developer API でコードを検査できる。
-`--model google:gemini-decision-1` で Google を選ぶ。
+[Google AI Studio](https://aistudio.google.com/apikey) で発行したキーを `GEMINI_API_KEY` に設定する。
+次の例では、ルールにマッチしたコードを Google に直接送って検査する。
 
 ```sh
 export GEMINI_API_KEY='<your-api-key>'
 npx jev-lint run typescript/fn-name-promises src --model google:gemini-decision-1
 ```
 
-個別のルールを実行する `run` や、ルールを設定した `check` で使える。
-モデルごとのデフォルトの閾値とルールごとの上書きは、
-[設定方法](docs/reference.md#google-decisions-api)を参照。
+ルールを指定する `run` や、ルールを設定した `check` で使える。Gemini では初期ルールの自動選択は使えない。
+Decision 2 を試すには、モデル名を `google:gemini-decision-2` に変更する。
+[モデル別の閾値](docs/reference.md#google-decisions-api)があるのは Decision 1 のみ。
 
 ## 使う
 
