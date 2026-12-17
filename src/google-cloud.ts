@@ -52,14 +52,23 @@ async function adcToken(signal?: AbortSignal): Promise<string> {
   throw new JevError(CLOUD_SETUP, { kind: "auth" });
 }
 
+interface CloudAuthorization {
+  headers: Record<string, string>;
+  invalidate?: () => void;
+}
+
 export function cloudAuthorization(project: string) {
   let pending: Promise<string> | undefined;
-  return async (signal?: AbortSignal): Promise<Record<string, string>> => {
-    const token = await (pending ??= adcToken(signal).catch(err => {
+  return async (signal?: AbortSignal): Promise<CloudAuthorization> => {
+    const current = pending ??= adcToken(signal).catch(err => {
       pending = undefined;
       throw err;
-    }));
+    });
+    const token = await current;
     signal?.throwIfAborted();
-    return { authorization: `Bearer ${token}`, "x-goog-user-project": project };
+    return {
+      headers: { authorization: `Bearer ${token}`, "x-goog-user-project": project },
+      invalidate() { if (pending === current) pending = undefined; },
+    };
   };
 }

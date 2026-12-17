@@ -27,6 +27,8 @@ function requestBody(model: GeminiModel, state: unknown, questions: Record<strin
   };
 }
 
+class RejectedAdcToken extends JevError {}
+
 export class Gemini extends Jev {
   readonly nativeModel: GeminiModel;
   private readonly cloudProject?: string;
@@ -45,13 +47,15 @@ export class Gemini extends Jev {
       fetch: async (_url, init) => {
         const original = JSON.parse(String(init?.body));
         const ids = Object.keys(original.questions);
-        const auth = authorize ? await authorize(init?.signal ?? undefined) : { "x-goog-api-key": key };
+        const auth = await authorize?.(init?.signal ?? undefined);
         const response = await transport(endpoint, { ...init, ...(authorize && { redirect: "error" }),
-          headers: { "content-type": "application/json", ...auth },
+          headers: { "content-type": "application/json", ...(auth?.headers ?? { "x-goog-api-key": key }) },
           body: JSON.stringify(requestBody(model, original.state, original.questions)),
         });
-        if (authorize && (response.status === 401 || response.status === 403)) {
-          throw new JevError(`Google Cloud HTTP ${response.status}: check credentials and project permissions`, { kind: "auth", status: response.status });
+        if (response.status === 401 && auth?.invalidate) {
+          auth.invalidate();
+          void response.body?.cancel().catch(() => {});
+          throw new RejectedAdcToken("Google Cloud HTTP 401: check credentials", { kind: "auth", status: 401 });
         }
         if (!response.ok) return response;
         let value: unknown;
@@ -72,6 +76,12 @@ export class Gemini extends Jev {
     this.cloudProject = project;
   }
   override get usd(): number { return this.estimateUsd(this.inputTokens); }
+  protected override httpErrorDetail(status: number, body: string): string {
+    if (this.cloudProject && (status === 401 || status === 403)) {
+      return Jev.classify(status, body) === "auth" ? "check Google Cloud credentials and project permissions" : "Google Cloud request blocked";
+    }
+    return super.httpErrorDetail(status, body);
+  }
   protected override checkCredentials(): void {
     if (!this.cloudProject && !this.apiKey) throw new JevError(GEMINI_KEY_SETUP, { kind: "auth" });
   }
@@ -82,6 +92,12 @@ export class Gemini extends Jev {
     if (Object.keys(questions).length > 1000 || Buffer.byteLength(JSON.stringify(requestBody(this.nativeModel, state, questions)), "utf8") > 262144 - 1024) {
       throw new JevError("max_tokens_exceeded: conservative Gemini context guard", { kind: "too_big" });
     }
-    return super.ask(state, questions);
+    try {
+      return await super.ask(state, questions);
+    } catch (err) {
+      if (!(err instanceof RejectedAdcToken)) throw err;
+      this.retried++;
+      return super.ask(state, questions);
+    }
   }
 }

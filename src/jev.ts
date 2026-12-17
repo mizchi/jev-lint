@@ -343,6 +343,7 @@ export class Jev implements AskClient {
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
   protected waitForRequest(ms: number): Promise<void> { return this.control.wait(ms); }
   protected async beforeRequest(): Promise<void> {}
+  protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
 
   protected checkCredentials(): void {
@@ -421,7 +422,7 @@ export class Jev implements AskClient {
       }
 
       const proxied = res.status === 403 && isHtml(text) ? " (an HTML page, not from the API: a proxy or firewall refused this request by its content)" : "";
-      last = new JevError(`HTTP ${res.status}${proxied}: ${text.slice(0, 240)}`, {
+      last = new JevError(`HTTP ${res.status}${proxied}: ${this.httpErrorDetail(res.status, text)}`, {
         status: res.status,
         kind: Jev.classify(res.status, text),
       });

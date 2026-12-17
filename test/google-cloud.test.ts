@@ -30,6 +30,6 @@ await testAsync("Google Cloud: a failed lookup does not poison later requests fr
     const auth = cloudAuthorization("lint-project");
     await assert.rejects(auth(), (err: unknown) => err instanceof JevError && err.kind === "auth" && !err.message.includes(token));
     process.env.JEV_TEST_ADC = token;
-    assert.equal((await auth()).authorization, `Bearer ${token}`);
+    assert.equal((await auth()).headers.authorization, `Bearer ${token}`);
   } finally { process.env = env; rmSync(dir, { recursive: true, force: true }); }
 });
