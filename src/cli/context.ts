@@ -11,6 +11,7 @@ import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
 import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec, type ModelSpec } from "../model.ts";
+import { CLOUD_ACCESS_TOKEN_ENV } from "../google-cloud.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
 import { API_KEY_VARS, fromEnv, type AskClient, type JevOptions } from "../jev.ts";
 import { describeMigration, legacyCacheDir, legacyCacheFileFor, migrateLegacyFile } from "../legacy-ledger.ts";
@@ -119,7 +120,8 @@ function standaloneSelection(opts: Options, directory: string): ModelSelection &
 // A model override can change providers. Keep each named key with its own provider.
 function keyVariable(config: Config, spec: ModelSpec): string | undefined {
   const name = config.apiKeyEnv;
-  if (!name || spec.implicitOpenRouter || (spec.provider === "google" && spec.cloudProject) || config.model?.startsWith("google-cloud:")) return undefined;
+  if (!name || spec.implicitOpenRouter || name.toUpperCase() === CLOUD_ACCESS_TOKEN_ENV) return undefined;
+  if ((spec.provider === "google" && spec.cloudProject) || config.model?.startsWith("google-cloud:")) return undefined;
   // The native clients already read their canonical variables.
   if (name === "GEMINI_API_KEY" || name === "OPENROUTER_API_KEY") return undefined;
   if (API_KEY_VARS.some(key => key === name)) return spec.provider === "jev" ? name : undefined;

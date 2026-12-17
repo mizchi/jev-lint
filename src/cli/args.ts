@@ -285,7 +285,8 @@ environment:
   JEV_LINT_MODEL           override the model
   OPENROUTER_API_KEY       offer OpenRouter for default Jev; select openrouter:<id> explicitly in CI
   GEMINI_API_KEY           Google AI Studio key for google: models
-  JEV_LINT_GOOGLE_CLOUD_PROJECT  Google Cloud project ID for Decision 2 with gcloud ADC
+  JEV_LINT_GOOGLE_CLOUD_PROJECT  Google Cloud project ID for Decision 2
+  JEV_LINT_GOOGLE_ACCESS_TOKEN   Service account access token for Google Cloud (default: gcloud ADC)
   JEV_LINT_AST_GREP        path to an ast-grep binary
 
   A flag beats .jev-lint.yaml, and the file beats these defaults. The API key

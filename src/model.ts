@@ -3,7 +3,7 @@ import { extname } from "node:path";
 import { Jev, API_KEY_VARS, API_KEY_SETUP, DEFAULT_MODEL, USD_PER_MTOK, fromEnv, type JevOptions, type AskClient } from "./jev.ts";
 import { OpenRouter, OPENROUTER_MODELS, OPENROUTER_JEV, OPENROUTER_ENDPOINT, OPENROUTER_KEY_SETUP, type OpenRouterModel } from "./openrouter.ts";
 import { Gemini, GEMINI_ENDPOINT, GEMINI_USD_PER_MTOK, GEMINI_KEY_SETUP, isGeminiModel, type GeminiModel } from "./gemini.ts";
-import { CLOUD_MODEL, CLOUD_SETUP, cloudCredentialsAvailable, cloudEndpoint, cloudModelIdentity, cloudProject } from "./google-cloud.ts";
+import { CLOUD_MODEL, cloudCredentialsAvailable, cloudEndpoint, cloudModelIdentity, cloudProject, cloudSetup } from "./google-cloud.ts";
 import { applyRuleSettings, ruleTextHash } from "./rules.ts";
 import { resolveModel, type RuleSetting } from "./config.ts";
 import type { Rule } from "./types.ts";
@@ -43,7 +43,7 @@ export function modelSpec(requested: string | null = null, baseUrl: string | nul
     if (model !== `google-cloud:${CLOUD_MODEL}`) throw new Error(`unknown Google Cloud decisions model: ${model}`);
     if (baseUrl) throw new Error("--base-url cannot override the Google Cloud endpoint");
     return { provider: "google", model: CLOUD_MODEL, cloudProject: cloudProject(), implicitOpenRouter: false,
-      inputUsdPerMillion: GEMINI_USD_PER_MTOK, get keyAvailable() { return cloudCredentialsAvailable(); }, setup: CLOUD_SETUP };
+      inputUsdPerMillion: GEMINI_USD_PER_MTOK, get keyAvailable() { return cloudCredentialsAvailable(); }, setup: cloudSetup() };
   }
   if (model.startsWith("google:")) {
     const id = model.slice("google:".length);

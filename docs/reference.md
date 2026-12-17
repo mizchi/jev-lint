@@ -356,7 +356,11 @@ request latency and cost on the shared Jev and Gemini fixtures.
 Select `google-cloud:gemini-decision-2` in the CLI, configuration or
 library to use the [Google Cloud Decisions API](https://docs.cloud.google.com/gemini/platform/models/capabilities/decisions/developer-guide)
 (Preview). Enable billing and `aiplatform.googleapis.com` on the project.
-The caller needs `aiplatform.endpoints.predict`.
+The caller needs `aiplatform.endpoints.predict`. Requests go to the project's
+global Decisions endpoint on `aiplatform.googleapis.com`. Each project gets
+its own verdict cache.
+
+### Local sign-in
 
 For local use, sign in with the Google Cloud CLI to set up Application
 Default Credentials (ADC). Grant the user `serviceusage.services.use` on
@@ -369,9 +373,59 @@ npx jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-dec
 ```
 
 `jev-lint` asks `gcloud` for an access token on the first live request.
-It sends the request to the project's global Decisions endpoint on
-`aiplatform.googleapis.com` and keeps a separate verdict cache per project.
 `doctor` checks for the local CLI and ADC file offline.
+
+### GitHub Actions with Workload Identity Federation
+
+Use [Workload Identity Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
+to let a trusted workflow act as a Google service account. Restrict the
+provider to your repository and branch, grant that identity
+`roles/iam.workloadIdentityUser` on the service account and give the
+service account `aiplatform.endpoints.predict` on the project.
+
+Set the repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` (full
+provider resource name) and `GCP_SERVICE_ACCOUNT` (email). This example
+assumes `jev-lint` is in the project's npm dependencies.
+
+```yaml
+name: Review with Gemini Decision 2
+on:
+  push:
+    branches: [main]
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - run: npm ci
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+          export_environment_variables: false
+      - run: ./node_modules/.bin/jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-decision-2
+        env:
+          JEV_LINT_GOOGLE_CLOUD_PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          JEV_LINT_GOOGLE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+```
+
+[google-github-actions/auth](https://github.com/google-github-actions/auth)
+exchanges the GitHub OIDC token for a short-lived Google OAuth access token.
+Pass its `access_token` output only to the lint step. Setting
+`JEV_LINT_GOOGLE_ACCESS_TOKEN` takes precedence over local ADC. An empty,
+malformed or rejected token stops live checks with exit code 3.
 
 ## Rule fields
 

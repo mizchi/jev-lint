@@ -191,7 +191,8 @@ selection is unavailable with Gemini. To try Decision 2, replace the model
 with `google:gemini-decision-2`. Only Decision 1 has
 [model-specific thresholds](docs/reference.md#google-decisions-api).
 You can also run Decision 2 on [Google Cloud](docs/reference.md#google-cloud)
-with Application Default Credentials.
+with local Application Default Credentials or
+[GitHub Actions and Workload Identity Federation](docs/reference.md#github-actions-with-workload-identity-federation).
 The [December comparison](docs/model-comparison-2026-12.md) covers accuracy,
 request latency and cost for Jev and both Gemini Decision models.
 

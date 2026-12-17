@@ -6,7 +6,14 @@ import { promisify } from "node:util";
 import { fromEnv, JevError } from "./jev.ts";
 
 export const CLOUD_MODEL = "gemini-decision-2";
-export const CLOUD_SETUP = "Install gcloud and run gcloud auth application-default login";
+export const CLOUD_ACCESS_TOKEN_ENV = "JEV_LINT_GOOGLE_ACCESS_TOKEN";
+const ADC_SETUP = "Install gcloud and run gcloud auth application-default login";
+const TOKEN_SETUP = `Set ${CLOUD_ACCESS_TOKEN_ENV} to a Google OAuth access token`;
+const validToken = (token: string) => /^[A-Za-z0-9._~+/-]+=*$/.test(token);
+
+export function cloudSetup(): string {
+  return process.env[CLOUD_ACCESS_TOKEN_ENV] === undefined ? ADC_SETUP : TOKEN_SETUP;
+}
 
 export function cloudProject(project = fromEnv(["JEV_LINT_GOOGLE_CLOUD_PROJECT"])): string {
   if (!project || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) {
@@ -29,6 +36,8 @@ function gcloudPath(): string {
 }
 
 export function cloudCredentialsAvailable(): boolean {
+  const token = process.env[CLOUD_ACCESS_TOKEN_ENV];
+  if (token !== undefined) return validToken(token.trim());
   const config = fromEnv(["CLOUDSDK_CONFIG"]) ?? join(homedir(), ".config", "gcloud");
   const file = fromEnv(["GOOGLE_APPLICATION_CREDENTIALS"]) ?? join(config, "application_default_credentials.json");
   return existsSync(file) && gcloudPath().split(delimiter).some(dir => {
@@ -45,16 +54,22 @@ async function adcToken(signal?: AbortSignal): Promise<string> {
     const { stdout } = await promisify(execFile)("gcloud", ["auth", "application-default", "print-access-token", "--quiet"],
       { env: { ...process.env, PATH: path }, timeout: 15_000, maxBuffer: 64 * 1024, signal });
     const token = stdout.trim();
-    if (/^[A-Za-z0-9._~+/-]+=*$/.test(token)) return token;
+    if (validToken(token)) return token;
   } catch {
     signal?.throwIfAborted();
   }
-  throw new JevError(CLOUD_SETUP, { kind: "auth" });
+  throw new JevError(ADC_SETUP, { kind: "auth" });
 }
 
 export function cloudAuthorization(project: string) {
+  const supplied = process.env[CLOUD_ACCESS_TOKEN_ENV]?.trim();
   let pending: Promise<string> | undefined;
   return async (signal?: AbortSignal): Promise<Record<string, string>> => {
+    if (supplied !== undefined) {
+      signal?.throwIfAborted();
+      if (!validToken(supplied)) throw new JevError(TOKEN_SETUP, { kind: "auth" });
+      return { authorization: `Bearer ${supplied}` };
+    }
     const token = await (pending ??= adcToken(signal).catch(err => {
       pending = undefined;
       throw err;

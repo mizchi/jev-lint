@@ -20,7 +20,8 @@
 import { report } from "./harness.ts";
 
 // Provider-selection tests install their own credentials; never inherit live service keys.
-for (const key of ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY", "JEV_LINT_GOOGLE_CLOUD_PROJECT"]) delete process.env[key];
+for (const key of ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY",
+  "JEV_LINT_GOOGLE_CLOUD_PROJECT", "JEV_LINT_GOOGLE_ACCESS_TOKEN"]) delete process.env[key];
 
 const files = [
   "harness",

@@ -16,7 +16,7 @@ import { testAsync } from "./harness.ts";
 async function project(run: (requests: string[]) => Promise<void>) {
   const previous = process.cwd(), cwd = mkdtempSync(join(tmpdir(), "jev-model-cli-")), transport = globalThis.fetch;
   const keys = ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY", "JEV_LINT_MODEL", "JEV_TEST_GOOGLE_KEY",
-    "JEV_LINT_GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "PATH"] as const;
+    "JEV_LINT_GOOGLE_CLOUD_PROJECT", "JEV_LINT_GOOGLE_ACCESS_TOKEN", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "PATH"] as const;
   const environment = keys.map((key) => [key, process.env[key]] as const), requests: string[] = [];
   try {
     mkdirSync(join(cwd, "src")); writeFileSync(join(cwd, "src/a.ts"), "export function identity(n: number) { return n; }\n");
@@ -140,6 +140,86 @@ await testAsync("cmd-model: Google Cloud doctor checks local prerequisites witho
     const ready = await cli(args);
     assert.equal(ready.code, 0, JSON.stringify(ready.value));
     assert.equal(existsSync("calls"), false);
+  });
+});
+
+await testAsync("cmd-model: Google Cloud accepts a federated service account token without local ADC", async () => {
+  await project(async () => {
+    stubGcloud("exit 1");
+    const token = randomUUID();
+    process.env.JEV_LINT_GOOGLE_ACCESS_TOKEN = token;
+    process.env.GEMINI_API_KEY = randomUUID();
+    writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\nrules: { typescript/fn-name-promises: on }\n`);
+    let sent = 0;
+    globalThis.fetch = async (url, init) => {
+      sent++;
+      const headers = new Headers(init?.headers);
+      if (String(url) !== "https://aiplatform.googleapis.com/v1beta1/projects/lint-project/locations/global/decisions"
+        || headers.get("authorization") !== `Bearer ${token}` || headers.has("x-goog-api-key")
+        || headers.has("x-goog-user-project") || init?.redirect !== "error") return new Response(null, { status: 403 });
+      return Response.json({ answers: { q0: { type: "noul", noul: 0.1 } }, usage: { total_input_tokens: 10, total_output_tokens: 0 } });
+    };
+    assert.equal((await cli(["doctor", "--json"])).code, 0);
+    const result = await cli([...cloudArgs, "--record", "answers.json"]);
+    assert.equal(result.code, 0);
+    assert.equal(sent, 1);
+    assert.equal(existsSync("calls"), false);
+    assert.ok(!JSON.stringify(result).includes(token));
+    assert.ok(!readFileSync("answers.json", "utf8").includes(token));
+  });
+});
+
+await testAsync("cmd-model: Google Cloud rejects an empty or malformed explicit access token even with ADC available", async () => {
+  await project(async () => {
+    stubGcloud('echo "$JEV_TEST_GOOGLE_KEY"');
+    process.env.JEV_TEST_GOOGLE_KEY = randomUUID();
+    writeFileSync("application_default_credentials.json", "{}");
+    writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\nrules: { typescript/fn-name-promises: on }\n`);
+    let sent = 0;
+    globalThis.fetch = async () => { sent++; return new Response(null, { status: 401 }); };
+    const secret = randomUUID();
+    for (const token of ["", " ", secret + "\ninjected"]) {
+      process.env.JEV_LINT_GOOGLE_ACCESS_TOKEN = token;
+      assert.equal((await cli(["doctor", "--json"])).code, 3);
+      const result = await cli(cloudArgs);
+      assert.equal(result.code, 3);
+      assert.match(JSON.stringify(result.value), /JEV_LINT_GOOGLE_ACCESS_TOKEN/);
+      assert.ok(!JSON.stringify(result).includes(secret));
+    }
+    assert.equal(sent, 0);
+    assert.equal(existsSync("calls"), false);
+  });
+});
+
+await testAsync("cmd-model: Google Cloud authentication failures keep the token private and never retry with ADC", async () => {
+  await project(async () => {
+    stubGcloud("exit 1");
+    const token = randomUUID();
+    process.env.JEV_LINT_GOOGLE_ACCESS_TOKEN = token;
+    for (const status of [401, 403]) {
+      let sent = 0;
+      globalThis.fetch = async () => { sent++; return new Response(token, { status }); };
+      const result = await cli([...cloudArgs, "--model", cloudModel]);
+      assert.equal(sent, 1);
+      assert.equal(result.code, 3);
+      assert.match(JSON.stringify(result.value), new RegExp(`HTTP ${status}`));
+      assert.ok(!JSON.stringify(result).includes(token));
+    }
+    assert.equal(existsSync("calls"), false);
+  });
+});
+
+await testAsync("cmd-model: apiKeyEnv cannot send the Google Cloud access token to an API key provider", async () => {
+  await project(async () => {
+    for (const name of ["TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"]) delete process.env[name];
+    process.env.JEV_LINT_GOOGLE_ACCESS_TOKEN = randomUUID();
+    writeFileSync(".jev-lint.yaml", "apiKeyEnv: JEV_LINT_GOOGLE_ACCESS_TOKEN\n");
+    let sent = 0;
+    globalThis.fetch = async () => { sent++; return new Response(null, { status: 401 }); };
+    for (const model of ["google:gemini-decision-2", "jev-1.14.0", "openrouter:liquid/d1.2-ultra"]) {
+      assert.equal((await cli([...cloudArgs, "--model", model])).code, 3);
+    }
+    assert.equal(sent, 0);
   });
 });
 
