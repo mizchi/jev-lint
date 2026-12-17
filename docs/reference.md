@@ -382,13 +382,16 @@ npx jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-dec
 
 Use [Workload Identity Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
 to let a trusted workflow act as a Google service account. Restrict the
-provider to your repository and branch, grant that identity
+provider to your repository, branch and workflow, grant that identity
 `roles/iam.workloadIdentityUser` on the service account and give the
 service account `aiplatform.endpoints.predict` on the project.
 
 Set the repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` (full
 provider resource name) and `GCP_SERVICE_ACCOUNT` (email). This example
-assumes `jev-lint` is in the project's npm dependencies.
+assumes `jev-lint` is in the project's locked npm dependencies. Review
+lockfile changes on the trusted branch. The first job installs dependencies
+with lifecycle scripts disabled and archives them to preserve executable
+permissions. Only the review job can request an OIDC token.
 
 ```yaml
 name: Review with Gemini Decision 2
@@ -396,7 +399,28 @@ on:
   push:
     branches: [main]
 jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: tar -cf "$RUNNER_TEMP/dependencies.tar" node_modules
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dependencies
+          path: ${{ runner.temp }}/dependencies.tar
+          retention-days: 1
+          if-no-files-found: error
   review:
+    needs: dependencies
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -408,7 +432,12 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24
-      - run: npm ci
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dependencies
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/dependencies.tar"
       - id: auth
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
