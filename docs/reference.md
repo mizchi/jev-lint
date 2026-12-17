@@ -425,7 +425,9 @@ jobs:
 exchanges the GitHub OIDC token for a short-lived Google OAuth access token.
 Pass its `access_token` output only to the lint step. Setting
 `JEV_LINT_GOOGLE_ACCESS_TOKEN` takes precedence over local ADC. An empty,
-malformed or rejected token stops live checks with exit code 3.
+malformed or rejected token stops live checks. The CLI exits with `1` if
+any finding meets the `--fail-on` threshold, including a cached finding.
+Otherwise, the authentication failure results in exit code `3`.
 
 ## Rule fields
 
