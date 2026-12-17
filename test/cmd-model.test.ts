@@ -58,11 +58,20 @@ ${script}
 `, { mode: 0o755 });
 }
 
+function stubAdc() {
+  stubGcloud('echo "$JEV_TEST_GOOGLE_KEY"');
+  const token = randomUUID();
+  process.env.JEV_TEST_GOOGLE_KEY = token;
+  return token;
+}
+
+function cleanBatch() {
+  return Response.json({ answers: { q0: { type: "noul", noul: 0.1 } }, usage: { total_input_tokens: 10, total_output_tokens: 0 } });
+}
+
 await testAsync("cmd-model: Google Cloud uses local ADC only on cache misses and isolates each project", async () => {
   await project(async () => {
-    stubGcloud('echo "$JEV_TEST_GOOGLE_KEY"');
-    const token = randomUUID();
-    process.env.JEV_TEST_GOOGLE_KEY = token;
+    const token = stubAdc();
     process.env.GEMINI_API_KEY = randomUUID();
     writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\n`);
     writeFileSync("src/b.ts", "export function add(x: number, y: number) { return x + y; }\n");
@@ -92,6 +101,60 @@ await testAsync("cmd-model: Google Cloud uses local ADC only on cache misses and
     assert.equal((await cli([...cloudArgs, "--group", "file"])).code, 0);
     assert.equal(sent.length, 4);
     assert.notEqual(modelCachePath("cache", cloudModel), modelCachePath("cache", "google:gemini-decision-2"));
+  });
+});
+
+await testAsync("cmd-model: Google Cloud continues after a proxy's HTML 403 but stops on API permission errors", async () => {
+  await project(async () => {
+    const token = stubAdc();
+    writeFileSync("src/b.ts", "export function square(x: number) { return x * x; }\n");
+    for (const html of [true, false]) {
+      let sent = 0;
+      globalThis.fetch = async () => {
+        if (++sent === 1) return new Response(html ? `<html>${token}</html>` : JSON.stringify({ error: token }), { status: 403 });
+        return cleanBatch();
+      };
+      const result = await cli([...cloudArgs, "--model", cloudModel, "--concurrency", "1", "--force"]);
+      assert.equal(result.code, 3);
+      assert.equal(sent, html ? 2 : 1);
+      assert.equal(result.value.stats.missing, html ? 1 : 2);
+      if (html) assert.match(JSON.stringify(result.value), /proxy or firewall/);
+      assert.ok(!JSON.stringify(result).includes(token));
+    }
+  });
+});
+
+await testAsync("cmd-model: Google Cloud renews rejected ADC once and shares the new token across batches", async () => {
+  await project(async () => {
+    const expired = stubAdc();
+    const fresh = randomUUID();
+    writeFileSync("src/b.ts", "export function square(x: number) { return x * x; }\n");
+    globalThis.fetch = async (_, init) => {
+      const bearer = new Headers(init?.headers).get("authorization");
+      if (bearer === `Bearer ${expired}`) {
+        process.env.JEV_TEST_GOOGLE_KEY = fresh;
+        return new Response(expired, { status: 401 });
+      }
+      if (bearer !== `Bearer ${fresh}`) return new Response(null, { status: 403 });
+      return cleanBatch();
+    };
+    const result = await cli([...cloudArgs, "--model", cloudModel, "--concurrency", "2"]);
+    assert.equal(result.code, 0);
+    assert.equal(result.value.stats.missing, 0);
+    assert.equal(readFileSync("calls", "utf8").trim().split("\n").length, 2);
+  });
+});
+
+await testAsync("cmd-model: Google Cloud stops after a second ADC rejection without disclosing the response", async () => {
+  await project(async () => {
+    const token = stubAdc();
+    let sent = 0;
+    globalThis.fetch = async () => { sent++; return new Response(token, { status: 401 }); };
+    const result = await cli([...cloudArgs, "--model", cloudModel]);
+    assert.equal(sent, 2);
+    assert.equal(result.code, 3);
+    assert.match(JSON.stringify(result.value), /HTTP 401/);
+    assert.ok(!JSON.stringify(result).includes(token));
   });
 });
 

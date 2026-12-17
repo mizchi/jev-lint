@@ -61,20 +61,29 @@ async function adcToken(signal?: AbortSignal): Promise<string> {
   throw new JevError(ADC_SETUP, { kind: "auth" });
 }
 
+interface CloudAuthorization {
+  headers: Record<string, string>;
+  invalidate?: () => void;
+}
+
 export function cloudAuthorization(project: string) {
   const supplied = process.env[CLOUD_ACCESS_TOKEN_ENV]?.trim();
   let pending: Promise<string> | undefined;
-  return async (signal?: AbortSignal): Promise<Record<string, string>> => {
+  return async (signal?: AbortSignal): Promise<CloudAuthorization> => {
     if (supplied !== undefined) {
       signal?.throwIfAborted();
       if (!validToken(supplied)) throw new JevError(TOKEN_SETUP, { kind: "auth" });
-      return { authorization: `Bearer ${supplied}` };
+      return { headers: { authorization: `Bearer ${supplied}` } };
     }
-    const token = await (pending ??= adcToken(signal).catch(err => {
+    const current = pending ??= adcToken(signal).catch(err => {
       pending = undefined;
       throw err;
-    }));
+    });
+    const token = await current;
     signal?.throwIfAborted();
-    return { authorization: `Bearer ${token}`, "x-goog-user-project": project };
+    return {
+      headers: { authorization: `Bearer ${token}`, "x-goog-user-project": project },
+      invalidate() { if (pending === current) pending = undefined; },
+    };
   };
 }
