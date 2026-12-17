@@ -63,7 +63,9 @@ export function cmdLedger(opts: Options, out: Log, log: Log, { baseDir, cachePat
         const model = answeringModel(standaloneModel(opts, process.cwd()), opts.baseUrl);
         const questionDigest = relationDigest({ q0000: prepareQuestion(DOCUMENT_QUESTION) });
         const live = new Set(input.comparisons.map((c) => documentJudgmentKey(c, questionDigest, model)));
-        summary = run(loadDocumentLedger(resolve(opts.ledger ?? DEFAULT_DOCUMENT_LEDGER)), live, opts.dryRun);
+        const ledger = loadDocumentLedger(resolve(opts.ledger ?? DEFAULT_DOCUMENT_LEDGER));
+        for (const key of ledger.keys()) if (ledger.get(key)?.model !== model) live.add(key);
+        summary = run(ledger, live, opts.dryRun);
       } else {
         const dir = opts.ledger ? resolve(opts.ledger) : cachePath;
         if (!dir) throw new Error("the verdict cache is disabled; name a ledger with --ledger");

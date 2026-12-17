@@ -61,6 +61,7 @@ export interface Options {
   failOn: Severity | null;
   preCommit: boolean;
   prePush: boolean;
+  cloudHook: boolean;
   file: string | null;
   squash: boolean;
   message: string | null;
@@ -329,6 +330,7 @@ export function parseArgs(argv: string[], { color }: { color: boolean }): Option
     failOn: null,
     preCommit: false,
     prePush: false,
+    cloudHook: false,
     file: null,
     squash: false,
     message: null,
@@ -470,6 +472,9 @@ export function parseArgs(argv: string[], { color }: { color: boolean }): Option
         break;
       case "--pre-commit":
         opts.preCommit = true;
+        break;
+      case "--cloud-hook":
+        opts.cloudHook = true;
         break;
       case "--accept":
         opts.accept = true;

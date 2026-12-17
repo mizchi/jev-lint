@@ -33,3 +33,30 @@ await testAsync("Google Cloud: a failed lookup does not poison later requests fr
     assert.equal((await auth()).headers.authorization, `Bearer ${token}`);
   } finally { process.env = env; rmSync(dir, { recursive: true, force: true }); }
 });
+
+await testAsync("Google Cloud: cancelling one token waiter leaves another able to authenticate", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jev-cloud-")), env = process.env;
+  try {
+    writeFileSync(join(dir, "gcloud"), '#!/bin/sh\necho "$JEV_TEST_ADC"\n', { mode: 0o755 });
+    process.env = { PATH: dir, JEV_TEST_ADC: randomUUID() };
+    const auth = cloudAuthorization("lint-project"), cancelled = new AbortController();
+    const first = auth(cancelled.signal), second = auth();
+    cancelled.abort();
+    const [a, b] = await Promise.allSettled([first, second]);
+    assert.equal(a.status, "rejected");
+    assert.equal(b.status, "fulfilled");
+  } finally { process.env = env; rmSync(dir, { recursive: true, force: true }); }
+});
+
+await testAsync("Google Cloud: a gcloud timeout is transient and the next batch can obtain a token", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jev-cloud-")), env = process.env;
+  try {
+    const bin = join(dir, "gcloud");
+    writeFileSync(bin, "#!/bin/sh\nexec /bin/sleep 2\n", { mode: 0o755 });
+    process.env = { PATH: dir, JEV_TEST_ADC: randomUUID() };
+    const auth = cloudAuthorization("lint-project", 250);
+    await assert.rejects(auth(), (err: unknown) => err instanceof JevError && err.kind === "transient");
+    writeFileSync(bin, '#!/bin/sh\necho "$JEV_TEST_ADC"\n');
+    assert.equal((await auth()).headers.authorization, `Bearer ${process.env.JEV_TEST_ADC}`);
+  } finally { process.env = env; rmSync(dir, { recursive: true, force: true }); }
+});

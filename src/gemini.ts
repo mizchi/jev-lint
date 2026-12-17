@@ -1,5 +1,5 @@
 import { Jev, JevError, fromEnv, type JevOptions } from "./jev.ts";
-import { CLOUD_MODEL, cloudAuthorization, cloudEndpoint, cloudModelIdentity, cloudProject } from "./google-cloud.ts";
+import { CLOUD_MODEL, cloudAuthorization, cloudEndpoint, cloudModelIdentity, cloudProject, type CloudAuthorization } from "./google-cloud.ts";
 import type { Criterion, Question, SystemOneResponse } from "./types.ts";
 
 export const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions";
@@ -43,35 +43,35 @@ export class Gemini extends Jev {
     const endpoint = project ? cloudEndpoint(project) : GEMINI_ENDPOINT;
     const identity = project ? cloudModelIdentity(project) : model;
     const authorize = project ? cloudAuthorization(project) : null;
-    super({ ...options, model: identity, apiKey: key, baseUrl: endpoint,
-      fetch: async (_url, init) => {
-        const original = JSON.parse(String(init?.body));
-        const ids = Object.keys(original.questions);
-        const auth = await authorize?.(init?.signal ?? undefined);
-        const response = await transport(endpoint, { ...init, ...(authorize && { redirect: "error" }),
-          headers: { "content-type": "application/json", ...(auth?.headers ?? { "x-goog-api-key": key }) },
-          body: JSON.stringify(requestBody(model, original.state, original.questions)),
-        });
-        if (response.status === 401 && auth?.invalidate) {
-          auth.invalidate();
-          void response.body?.cancel().catch(() => {});
-          throw new RejectedAdcToken("Google Cloud HTTP 401: check credentials", { kind: "auth", status: 401 });
-        }
-        if (!response.ok) return response;
-        let value: unknown;
-        try { value = await response.json(); } catch { throw new JevError("Gemini returned invalid JSON"); }
-        if (!record(value) || !record(value.answers) || !record(value.usage)
-          || ![value.usage.total_input_tokens, value.usage.total_output_tokens].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)
-          || value.usage.total_output_tokens !== 0) throw new JevError("Gemini returned invalid answers or token usage");
-        const answers = value.answers;
-        return Response.json({
-          // Decisions does not echo the model. Retain the requested ID for replay.
-          model: identity,
-          answers: Object.fromEntries(ids.flatMap((id, i) => Object.hasOwn(answers, `q${i}`) ? [[id, answers[`q${i}`]]] : [])),
-          usage: { input_tokens: value.usage.total_input_tokens, output_tokens: 0 },
-        });
-      },
-    });
+    const send = (auth?: CloudAuthorization): typeof fetch => async (_url, init) => {
+      const original = JSON.parse(String(init?.body));
+      const ids = Object.keys(original.questions);
+      const response = await transport(endpoint, { ...init, ...(authorize && { redirect: "error" }),
+        headers: { "content-type": "application/json", ...(auth?.headers ?? { "x-goog-api-key": key }) },
+        body: JSON.stringify(requestBody(model, original.state, original.questions)),
+      });
+      if (response.status === 401 && auth?.invalidate) {
+        auth.invalidate();
+        void response.body?.cancel().catch(() => {});
+        throw new RejectedAdcToken("Google Cloud HTTP 401: check credentials", { kind: "auth", status: 401 });
+      }
+      if (!response.ok) return response;
+      let value: unknown;
+      try { value = await response.json(); } catch { throw new JevError("Gemini returned invalid JSON"); }
+      if (!record(value) || !record(value.answers) || !record(value.usage)
+        || ![value.usage.total_input_tokens, value.usage.total_output_tokens].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)
+        || value.usage.total_output_tokens !== 0) throw new JevError("Gemini returned invalid answers or token usage");
+      const answers = value.answers;
+      return Response.json({
+        // Decisions does not echo the model. Retain the requested ID for replay.
+        model: identity,
+        answers: Object.fromEntries(ids.flatMap((id, i) => Object.hasOwn(answers, `q${i}`) ? [[id, answers[`q${i}`]]] : [])),
+        usage: { input_tokens: value.usage.total_input_tokens, output_tokens: 0 },
+      });
+    };
+    super({ ...options, model: identity, apiKey: key, baseUrl: endpoint, fetch: send() });
+    if (authorize) this.beforeRequest = async signal =>
+      send(await authorize(AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)])));
     this.nativeModel = model;
     this.cloudProject = project;
   }

@@ -47,39 +47,50 @@ export function cloudCredentialsAvailable(): boolean {
   });
 }
 
-async function adcToken(signal?: AbortSignal): Promise<string> {
+async function adcToken(timeout: number): Promise<string> {
   try {
     const path = gcloudPath();
     if (!path) throw new Error();
     const { stdout } = await promisify(execFile)("gcloud", ["auth", "application-default", "print-access-token", "--quiet"],
-      { env: { ...process.env, PATH: path }, timeout: 15_000, maxBuffer: 64 * 1024, signal });
+      { env: { ...process.env, PATH: path }, timeout, maxBuffer: 64 * 1024 });
     const token = stdout.trim();
     if (validToken(token)) return token;
-  } catch {
-    signal?.throwIfAborted();
+  } catch (err) {
+    if (err instanceof Error && "killed" in err && err.killed) {
+      throw new JevError("Google Cloud credential lookup timed out", { kind: "transient" });
+    }
   }
   throw new JevError(ADC_SETUP, { kind: "auth" });
 }
 
-interface CloudAuthorization {
+export interface CloudAuthorization {
   headers: Record<string, string>;
   invalidate?: () => void;
 }
 
-export function cloudAuthorization(project: string) {
+function waitForToken(lookup: Promise<string>, signal?: AbortSignal): Promise<string> {
+  if (!signal) return lookup;
+  return new Promise<string>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    lookup.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+export function cloudAuthorization(project: string, lookupTimeoutMs = 15_000) {
   const supplied = process.env[CLOUD_ACCESS_TOKEN_ENV]?.trim();
   let pending: Promise<string> | undefined;
   return async (signal?: AbortSignal): Promise<CloudAuthorization> => {
+    signal?.throwIfAborted();
     if (supplied !== undefined) {
-      signal?.throwIfAborted();
       if (!validToken(supplied)) throw new JevError(TOKEN_SETUP, { kind: "auth" });
       return { headers: { authorization: `Bearer ${supplied}` } };
     }
-    const current = pending ??= adcToken(signal).catch(err => {
+    const current = pending ??= adcToken(lookupTimeoutMs).catch(err => {
       pending = undefined;
       throw err;
     });
-    const token = await current;
+    const token = await waitForToken(current, signal);
     signal?.throwIfAborted();
     return {
       headers: { authorization: `Bearer ${token}`, "x-goog-user-project": project },

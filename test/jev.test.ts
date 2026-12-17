@@ -85,6 +85,36 @@ await testAsync("jev: an HTML 403 reaches the caller as a per-batch failure nami
   );
 });
 
+await testAsync("jev: a broken response keeps the refusal status and cause with a redacted message", async () => {
+  for (const status of [401, 403]) {
+    const cause = new Error("private response detail");
+    const client = new Jev({ apiKey: "fixture", fetch: async () => new Response(new ReadableStream({
+      start(controller) { controller.error(cause); },
+    }), { status }) });
+    await assert.rejects(client.ask({}, { q: { type: "noul", instructions: {}, criteria: { true: "yes", false: "no" } } }),
+      (error: unknown) => error instanceof JevError && error.kind === "auth" && error.status === status
+        && error.cause === cause && !error.message.includes(cause.message) && !JSON.stringify(error).includes(cause.message));
+  }
+});
+
+await testAsync("jev: a stalled response body is still subject to the request timeout", async () => {
+  let aborted = false;
+  const client = new Jev({ apiKey: "fixture", timeoutMs: 25, retries: 0, fetch: async (_, init) =>
+    new Response(new ReadableStream({
+      start(controller) {
+        const fallback = setTimeout(() => controller.close(), 1000);
+        init!.signal!.addEventListener("abort", () => {
+          aborted = true;
+          clearTimeout(fallback);
+          controller.error(init!.signal!.reason);
+        }, { once: true });
+      },
+    }), { status: 403 }) });
+  await assert.rejects(client.ask({}, { q: { type: "noul", instructions: {}, criteria: { true: "yes", false: "no" } } }),
+    (error: unknown) => error instanceof JevError && error.kind === "auth" && error.status === 403);
+  assert.ok(aborted);
+});
+
 await testAsync("jev: an empty question set costs nothing and makes no request", async () => {
   let called = false;
   const jev = new Jev({ apiKey: "k", onRequest: () => (called = true) });

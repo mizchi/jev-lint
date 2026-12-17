@@ -57,8 +57,8 @@ export class JevError extends Error {
   status: number;
   kind: JevErrorKind;
 
-  constructor(message: string, { status = 0, kind = "other" }: { status?: number; kind?: JevErrorKind } = {}) {
-    super(message);
+  constructor(message: string, { status = 0, kind = "other", ...options }: ErrorOptions & { status?: number; kind?: JevErrorKind } = {}) {
+    super(message, options);
     this.name = "JevError";
     this.status = status;
     // "too_big"   -> send fewer questions (the only recoverable 400)
@@ -342,7 +342,7 @@ export class Jev implements AskClient {
   protected estimateUsd(tokens: number): number { return (tokens / 1_000_000) * USD_PER_MTOK; }
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
   protected waitForRequest(ms: number): Promise<void> { return this.control.wait(ms); }
-  protected async beforeRequest(): Promise<void> {}
+  protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
   protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
 
@@ -371,7 +371,7 @@ export class Jev implements AskClient {
     let attempt = 0;
     let limited = 0;
     for (;;) {
-      await this.beforeRequest();
+      const transport = await this.beforeRequest(this.control.signal) ?? this.transport;
       await this.pacer.take(estimated, this.control.signal);
       await this.control.authorize(estimated, this.estimateUsd(estimated));
       const started = Date.now();
@@ -379,7 +379,7 @@ export class Jev implements AskClient {
       const timer = setTimeout(() => ac.abort(), this.timeoutMs);
       let res;
       try {
-        res = await this.transport(`${this.baseUrl}/v1/systemone`, {
+        res = await transport(`${this.baseUrl}/v1/systemone`, {
           method: "POST",
           headers: {
             authorization: `Bearer ${this.apiKey}`,
@@ -399,9 +399,19 @@ export class Jev implements AskClient {
         await backoff(attempt - 1, null, this.control);
         continue;
       }
-      clearTimeout(timer);
-
-      const text = await res.text();
+      let text: string;
+      try {
+        text = await res.text();
+      } catch (cause) {
+        this.control.signal.throwIfAborted();
+        throw new JevError(`HTTP ${res.status}: could not read response body`, {
+          cause,
+          status: res.status,
+          kind: Jev.classify(res.status, ""),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (res.ok) {
         const parsed = JSON.parse(text);
         if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new JevError("invalid response envelope");

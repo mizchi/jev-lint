@@ -7,6 +7,7 @@ import { join } from "node:path";
 import YAML from "yaml";
 import type { Confirm } from "../src/cli/confirm.ts";
 import { main } from "../src/cli/main.ts";
+import { initialHook, initialPushHook } from "../src/config.ts";
 import { Gemini } from "../src/gemini.ts";
 import { Jev } from "../src/jev.ts";
 import { modelCachePath } from "../src/model.ts";
@@ -68,6 +69,45 @@ function stubAdc() {
 function cleanBatch() {
   return Response.json({ answers: { q0: { type: "noul", noul: 0.1 } }, usage: { total_input_tokens: 10, total_output_tokens: 0 } });
 }
+
+await testAsync("cmd-model: a project alone activates generated hooks only for the effective Cloud model", async () => {
+  await project(async () => {
+    stubAdc();
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args]);
+    git("commit", "-qm", "Add identity");
+    git("branch", "base");
+    git("branch", "--set-upstream-to=base");
+    writeFileSync("AGENTS.md", "Export a named function from each module.\n");
+    writeFileSync("src/b.ts", "export function add(x: number, y: number) { return x + y; }\n");
+    git("add", "src");
+    git("commit", "-qm", "Add addition");
+    writeFileSync("src/c.ts", "export function square(x: number) { return x * x; }\n");
+    git("add", "src");
+    writeFileSync("npx", `#!/bin/sh\nshift 2\nexec "${process.execPath}" --experimental-strip-types hook.mjs "$@"\n`, { mode: 0o755 });
+    writeFileSync("hook.mjs", `
+      import { appendFileSync } from "node:fs";
+      import { main } from "${new URL("../src/cli/main.ts", import.meta.url).href}";
+      globalThis.fetch = async url => {
+        appendFileSync("sent", new URL(url).hostname + "\\n");
+        return new Response(null, { status: 403 });
+      };
+      process.exitCode = await main(process.argv.slice(2));
+    `);
+    for (const hook of [initialHook(), initialPushHook()]) {
+      const run = (model: string) => {
+        writeFileSync("sent", "");
+        writeFileSync(".jev-lint.yaml", `model: ${model}\napiKeyEnv: JEV_TEST_GOOGLE_KEY\nrules: { typescript/fn-name-promises: on, git/commit-message-describes-diff: on, git/diff-follows-instructions: on }\n`);
+        writeFileSync("hook", hook);
+        execFileSync("sh", ["hook"], { stdio: "pipe", env: { ...process.env,
+          TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "", JEV_LINT_MODEL: cloudModel } });
+        return readFileSync("sent", "utf8");
+      };
+      assert.equal(run("google:gemini-decision-2"), "");
+      assert.match(run(cloudModel), /^(aiplatform\.googleapis\.com\n)+$/);
+    }
+    assert.equal((await cli([...cloudArgs, "--cloud-hook", "--dry-run"])).code, 2);
+  });
+});
 
 await testAsync("cmd-model: Google Cloud uses local ADC only on cache misses and isolates each project", async () => {
   await project(async () => {
@@ -155,6 +195,25 @@ await testAsync("cmd-model: Google Cloud stops after a second ADC rejection with
     assert.equal(result.code, 3);
     assert.match(JSON.stringify(result.value), /HTTP 401/);
     assert.ok(!JSON.stringify(result).includes(token));
+  });
+});
+
+await testAsync("cmd-model: a document change during ADC lookup revokes permission to send the old snapshot", async () => {
+  await project(async () => {
+    stubGcloud('echo changed > target.md\necho "$JEV_TEST_GOOGLE_KEY"');
+    process.env.JEV_TEST_GOOGLE_KEY = randomUUID();
+    writeFileSync("source.md", "Node 24 is required.");
+    writeFileSync("target.md", "Node 24 is required.");
+    writeFileSync("manifest.json", JSON.stringify({
+      schema: "jev-lint-documents-manifest-1",
+      files: { a: { path: "source.md", role: "reference" }, b: { path: "target.md", role: "document" } },
+      comparisons: [{ id: "runtime", topic: "Node", mode: "semantic", reference: { source: "a" }, target: { source: "b" } }],
+    }));
+    let sent = 0;
+    globalThis.fetch = async () => { sent++; return new Response(null, { status: 403 }); };
+    const result = await cli(["docs", "--document-manifest", "manifest.json", "--model", cloudModel, "--yes", "--json"]);
+    assert.equal(result.value.snapshotChanged, true);
+    assert.equal(sent, 0);
   });
 });
 
