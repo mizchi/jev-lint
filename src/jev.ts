@@ -399,9 +399,18 @@ export class Jev implements AskClient {
         await backoff(attempt - 1, null, this.control);
         continue;
       }
-      clearTimeout(timer);
-
-      const text = await res.text();
+      let text: string;
+      try {
+        text = await res.text();
+      } catch {
+        this.control.signal.throwIfAborted();
+        throw new JevError(`HTTP ${res.status}: could not read response body`, {
+          status: res.status,
+          kind: Jev.classify(res.status, ""),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (res.ok) {
         const parsed = JSON.parse(text);
         if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new JevError("invalid response envelope");
