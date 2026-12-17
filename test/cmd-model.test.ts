@@ -158,6 +158,25 @@ await testAsync("cmd-model: Google Cloud stops after a second ADC rejection with
   });
 });
 
+await testAsync("cmd-model: a document change during ADC lookup revokes permission to send the old snapshot", async () => {
+  await project(async () => {
+    stubGcloud('echo changed > target.md\necho "$JEV_TEST_GOOGLE_KEY"');
+    process.env.JEV_TEST_GOOGLE_KEY = randomUUID();
+    writeFileSync("source.md", "Node 24 is required.");
+    writeFileSync("target.md", "Node 24 is required.");
+    writeFileSync("manifest.json", JSON.stringify({
+      schema: "jev-lint-documents-manifest-1",
+      files: { a: { path: "source.md", role: "reference" }, b: { path: "target.md", role: "document" } },
+      comparisons: [{ id: "runtime", topic: "Node", mode: "semantic", reference: { source: "a" }, target: { source: "b" } }],
+    }));
+    let sent = 0;
+    globalThis.fetch = async () => { sent++; return new Response(null, { status: 403 }); };
+    const result = await cli(["docs", "--document-manifest", "manifest.json", "--model", cloudModel, "--yes", "--json"]);
+    assert.equal(result.value.snapshotChanged, true);
+    assert.equal(sent, 0);
+  });
+});
+
 await testAsync("cmd-model: Google Cloud rejects unsupported routes before loading credentials", async () => {
   await project(async requests => {
     stubGcloud("exit 1");

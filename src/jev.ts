@@ -342,7 +342,7 @@ export class Jev implements AskClient {
   protected estimateUsd(tokens: number): number { return (tokens / 1_000_000) * USD_PER_MTOK; }
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
   protected waitForRequest(ms: number): Promise<void> { return this.control.wait(ms); }
-  protected async beforeRequest(): Promise<void> {}
+  protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
   protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
 
@@ -371,7 +371,7 @@ export class Jev implements AskClient {
     let attempt = 0;
     let limited = 0;
     for (;;) {
-      await this.beforeRequest();
+      const transport = await this.beforeRequest(this.control.signal) ?? this.transport;
       await this.pacer.take(estimated, this.control.signal);
       await this.control.authorize(estimated, this.estimateUsd(estimated));
       const started = Date.now();
@@ -379,7 +379,7 @@ export class Jev implements AskClient {
       const timer = setTimeout(() => ac.abort(), this.timeoutMs);
       let res;
       try {
-        res = await this.transport(`${this.baseUrl}/v1/systemone`, {
+        res = await transport(`${this.baseUrl}/v1/systemone`, {
           method: "POST",
           headers: {
             authorization: `Bearer ${this.apiKey}`,
