@@ -16,7 +16,7 @@
  */
 import { isAbsolute, join } from "node:path";
 import { Jev, JevError, mapLimit, DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
-import { createModelClient, modelCachePath, modelRules } from "./model.ts";
+import { createModelClient, isGoogleSelection, modelCachePath, modelRules } from "./model.ts";
 import { resolveModel } from "./config.ts";
 import { runAstGrep, buildSymbols, astGrepRuleId, ruleLanguages } from "./scan.ts";
 import { resolveSubject, widenCommentCapture } from "./state.ts";
@@ -395,7 +395,7 @@ export async function run({
   // a model stays with Jev regardless of the process's provider settings.
   if (!client) {
     const requested = apiKey === null ? resolveModel(model) : model;
-    if (requested?.startsWith("google:")) {
+    if (isGoogleSelection(requested)) {
       cachePath = modelCachePath(cachePath, requested);
       rules = modelRules(rules, requested);
       client = createModelClient({ model: requested, apiKey, ...requestControls });

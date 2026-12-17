@@ -143,7 +143,7 @@ answers.
 | `--show-subjects` | with `--dry-run`: list every subject with its line, node kind and captures |
 | `--format <fmt>` / `--json` / `--sarif` | `pretty`, `json`, `github`, `sarif`; `--json` is `--format json`. SARIF supports file-based check/review, scan, report and compatible replay results |
 | `--concurrency <n>` / `--batch-size <n>` | default 32 and 256; the client also paces its input tokens against the server's rate limit, see `JEV_LINT_TOKENS_PER_SECOND` |
-| `--model <id>` | Jev (default `jev-1.14.0`), [OpenRouter](model-comparison-2026-11.md#selecting-a-model) via `OPENROUTER_API_KEY` or `openrouter:<id>`, or [Google](#google-decisions-api) via `google:gemini-decision-1` or `google:gemini-decision-2` |
+| `--model <id>` | Jev (default `jev-1.14.0`), [OpenRouter](model-comparison-2026-11.md#selecting-a-model) via `OPENROUTER_API_KEY` or `openrouter:<id>`, [Google](#google-decisions-api) via `google:gemini-decision-1` or `google:gemini-decision-2`, or [Google Cloud](#google-cloud) via `google-cloud:gemini-decision-2` |
 | `--quiet` / `--no-color` | |
 
 | `--config <path>` | config file (default: the nearest `.jev-lint.yaml`, searching upwards — any spelling of it is recognised: with or without the dot, with or without the hyphen, `.yaml` or `.yml`; two spellings in one directory are an error, exit 2, since jev-lint will not guess which is in force); `--no-config` ignores it |
@@ -310,7 +310,7 @@ The library's `run({ rules, paths, model: "google:gemini-decision-2" })` uses
 the same Google client and model-specific cache paths as the CLI. If you
 supply your own `client`, pass its rule thresholds and cache path explicitly.
 
-Requests go to `https://generativelanguage.googleapis.com/v1beta/decisions`.
+The `google:` models use `https://generativelanguage.googleapis.com/v1beta/decisions`.
 The API supports yes/no, choice and score questions with text inputs.
 Structured state and instructions are serialized as text. Google checks use a
 separate verdict cache and the existing retry, timeout, cancellation and
@@ -350,6 +350,28 @@ for this integration. The split and answers are in
 [the calibration record](../experiments/models/2026-12-google-decisions/calibration.json).
 See the [December comparison](model-comparison-2026-12.md) for accuracy,
 request latency and cost on the shared Jev and Gemini fixtures.
+
+## Google Cloud
+
+Select `google-cloud:gemini-decision-2` in the CLI, configuration or
+library to use the [Google Cloud Decisions API](https://docs.cloud.google.com/gemini/platform/models/capabilities/decisions/developer-guide)
+(Preview). Enable billing and `aiplatform.googleapis.com` on the project.
+The caller needs `aiplatform.endpoints.predict`.
+
+For local use, sign in with the Google Cloud CLI to set up Application
+Default Credentials (ADC). Grant the user `serviceusage.services.use` on
+the project, which also supplies the quota for these requests.
+
+```sh
+gcloud auth application-default login
+export JEV_LINT_GOOGLE_CLOUD_PROJECT='your-project-id'
+npx jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-decision-2
+```
+
+`jev-lint` asks `gcloud` for an access token on the first live request.
+It sends the request to the project's global Decisions endpoint on
+`aiplatform.googleapis.com` and keeps a separate verdict cache per project.
+`doctor` checks for the local CLI and ADC file offline.
 
 ## Rule fields
 

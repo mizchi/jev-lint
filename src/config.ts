@@ -619,8 +619,8 @@ export function initialHook(): string {
 # the commit only on a rule with \`severity: error\`. Skip it once with
 # \`git commit --no-verify\`. A partially staged file is judged as it is on
 # disk, since the matcher reads files, not the index.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
-  echo "jev-lint: no API key in the environment, skipping the review" >&2
+if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
+  echo "jev-lint: no API key or Google Cloud project in the environment, skipping the review" >&2
   exit 0
 fi
 npx -y jev-lint review --staged --fail-on error
@@ -658,8 +658,8 @@ export function initialPushHook(): string {
 # Judges the commits not yet on the upstream -- does each message describe
 # its diff -- prints every finding, and blocks the push only on a rule with
 # \`severity: error\`. Skip it once with \`git push --no-verify\`.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
-  echo "jev-lint: no API key in the environment, skipping the commit review" >&2
+if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
+  echo "jev-lint: no API key or Google Cloud project in the environment, skipping the commit review" >&2
   exit 0
 fi
 if ! git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then

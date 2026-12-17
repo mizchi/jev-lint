@@ -119,7 +119,7 @@ function standaloneSelection(opts: Options, directory: string): ModelSelection &
 // A model override can change providers. Keep each named key with its own provider.
 function keyVariable(config: Config, spec: ModelSpec): string | undefined {
   const name = config.apiKeyEnv;
-  if (!name || spec.implicitOpenRouter) return undefined;
+  if (!name || spec.implicitOpenRouter || (spec.provider === "google" && spec.cloudProject) || config.model?.startsWith("google-cloud:")) return undefined;
   // The native clients already read their canonical variables.
   if (name === "GEMINI_API_KEY" || name === "OPENROUTER_API_KEY") return undefined;
   if (API_KEY_VARS.some(key => key === name)) return spec.provider === "jev" ? name : undefined;

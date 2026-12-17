@@ -345,11 +345,15 @@ export class Jev implements AskClient {
   protected async beforeRequest(): Promise<void> {}
   get endpointIdentity(): string { return this.baseUrl; }
 
-  /** One request: one state, N questions, N answers. */
-  async ask(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  protected checkCredentials(): void {
     if (!this.apiKey) {
       throw new JevError(`no API key; ${API_KEY_SETUP}`, { kind: "auth" });
     }
+  }
+
+  /** One request: one state, N questions, N answers. */
+  async ask(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+    this.checkCredentials();
     const names = Object.keys(questions);
     if (names.length === 0) return { answers: {}, usage: { input_tokens: 0 } };
 
@@ -386,6 +390,7 @@ export class Jev implements AskClient {
       } catch (err: unknown) {
         clearTimeout(timer);
         this.control.signal.throwIfAborted();
+        if (err instanceof JevError && err.kind === "auth") throw err;
         last = new JevError(`network: ${String(err).slice(0, 200)}`, { kind: "transient" });
         if (attempt === this.retries) break;
         attempt += 1;

@@ -116,6 +116,36 @@ await testAsync("run: selecting Gemini in the library uses Google, its calibrati
   }
 });
 
+await testAsync("run: Google Cloud uses Decision 2 through ADC and rejects explicit API keys", async () => {
+  const { run } = await import("../src/run.ts");
+  const { rules } = loadRules(["rules/typescript/comment-describes-declaration/rule.yml"]);
+  const cwd = mkdtempSync(join(tmpdir(), "jev-run-cloud-")), transport = globalThis.fetch;
+  const original = process.env;
+  try {
+    const token = randomUUID();
+    process.env = { ...original, PATH: `${cwd}:${original.PATH}`, JEV_LINT_GOOGLE_CLOUD_PROJECT: "library-test", JEV_TEST_ADC: token };
+    writeFileSync(join(cwd, "gcloud"), '#!/bin/sh\necho "$JEV_TEST_ADC"\n', { mode: 0o755 });
+    writeFileSync(join(cwd, "a.ts"), "/** Returns zero. */\nexport function zero() { return 1; }\n");
+    let sent = 0;
+    globalThis.fetch = async (url, init) => {
+      sent++;
+      if (!String(url).startsWith("https://aiplatform.googleapis.com/") || new Headers(init?.headers).get("authorization") !== `Bearer ${token}`) {
+        return new Response(null, { status: 403 });
+      }
+      return Response.json({ answers: { q0: { type: "noul", noul: 0.4 } }, usage: { total_input_tokens: 100, total_output_tokens: 0 } });
+    };
+    const options = { cwd, rules, paths: ["a.ts"], model: "google-cloud:gemini-decision-2", cachePath: join(cwd, "cache") };
+    await assert.rejects(run({ ...options, apiKey: randomUUID() }), /api.key/i);
+    const result = await run(options);
+    assert.equal(result.stats.missing, 0);
+    assert.equal(result.findings.length, 0);
+    assert.equal((await run(options)).cachedCount, 1);
+    assert.equal(sent, 1);
+  } finally {
+    process.env = original; globalThis.fetch = transport; rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 await testAsync("run: `exclude` keeps a path under the roots out of the subjects, and says how many", async () => {
   // This repository's suite was one file, named in the config so that
   // test/fixtures -- planted defects for the cookbook test -- stayed out.

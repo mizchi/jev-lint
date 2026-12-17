@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -345,16 +346,19 @@ function stubNpx(code: number): string {
   return dir;
 }
 
-await testAsync("config: generated hooks run with only the Gemini API key", async () => {
+await testAsync("config: generated hooks run with a Gemini API key or an explicit Google Cloud project", async () => {
   const dir = stubNpx(1);
   try {
     writeFileSync(join(dir, "git"), "#!/bin/sh\necho main\n", { mode: 0o755 });
-    for (const body of [initialHook(), initialPushHook()]) {
+    for (const body of [initialHook(), initialPushHook()]) for (const provider of [
+      { GEMINI_API_KEY: randomUUID() }, { JEV_LINT_GOOGLE_CLOUD_PROJECT: "lint-project" },
+    ]) {
       const script = join(dir, "hook"); writeFileSync(script, body);
       let status = 0;
       try {
         execFileSync("sh", [script], { cwd: dir, stdio: "pipe", env: { ...process.env,
-          PATH: `${dir}:${process.env.PATH}`, TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "fixture" } });
+          PATH: `${dir}:${process.env.PATH}`, TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "",
+          GEMINI_API_KEY: "", JEV_LINT_GOOGLE_CLOUD_PROJECT: "", ...provider } });
       } catch (error: unknown) { status = (error as { status: number }).status; }
       assert.equal(status, 1);
     }

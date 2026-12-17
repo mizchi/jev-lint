@@ -226,7 +226,8 @@ options:
       --model-revision <id> scan: immutable model deployment identity for cache reuse
       --max-candidates <n> scan: limit output; omissions make the scan partial
       --model <id>         Jev model (default: ${DEFAULT_MODEL}), openrouter:<id>,
-                           google:gemini-decision-1 or google:gemini-decision-2
+                           google:gemini-decision-1, google:gemini-decision-2,
+                           or google-cloud:gemini-decision-2
       --force              ignore cached verdicts
       --accept             eval: run, then make that run the baseline
       --accept-last        eval: make the previous run (last.json) the baseline, no requests
@@ -283,7 +284,8 @@ environment:
   JEV_LINT_CACHE           verdict cache path ("none" to disable; --cache takes precedence)
   JEV_LINT_MODEL           override the model
   OPENROUTER_API_KEY       offer OpenRouter for default Jev; select openrouter:<id> explicitly in CI
-  GEMINI_API_KEY           Google Decisions API key for explicitly selected Google models
+  GEMINI_API_KEY           Google AI Studio key for google: models
+  JEV_LINT_GOOGLE_CLOUD_PROJECT  Google Cloud project ID for Decision 2 with gcloud ADC
   JEV_LINT_AST_GREP        path to an ast-grep binary
 
   A flag beats .jev-lint.yaml, and the file beats these defaults. The API key

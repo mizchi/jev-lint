@@ -15,7 +15,8 @@ import { testAsync } from "./harness.ts";
 
 async function project(run: (requests: string[]) => Promise<void>) {
   const previous = process.cwd(), cwd = mkdtempSync(join(tmpdir(), "jev-model-cli-")), transport = globalThis.fetch;
-  const keys = ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY", "JEV_LINT_MODEL", "JEV_TEST_GOOGLE_KEY"] as const;
+  const keys = ["OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "TYPESAFEAI_API_KEY", "GEMINI_API_KEY", "JEV_LINT_MODEL", "JEV_TEST_GOOGLE_KEY",
+    "JEV_LINT_GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "PATH"] as const;
   const environment = keys.map((key) => [key, process.env[key]] as const), requests: string[] = [];
   try {
     mkdirSync(join(cwd, "src")); writeFileSync(join(cwd, "src/a.ts"), "export function identity(n: number) { return n; }\n");
@@ -38,6 +39,109 @@ async function project(run: (requests: string[]) => Promise<void>) {
     for (const [key, value] of environment) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 }
+
+const cloudModel = "google-cloud:gemini-decision-2";
+const cloudArgs = ["run", "typescript/fn-name-promises", "src", "--cache", "cache", "--json"];
+
+function stubGcloud(script: string) {
+  process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT = "lint-project";
+  process.env.CLOUDSDK_CONFIG = process.cwd();
+  delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  process.env.PATH = `${process.cwd()}:${process.env.PATH}`;
+  writeFileSync("gcloud", `#!/bin/sh
+case "$*" in
+  "auth application-default print-access-token"*) ;;
+  *) exit 2 ;;
+esac
+echo called >> calls
+${script}
+`, { mode: 0o755 });
+}
+
+await testAsync("cmd-model: Google Cloud uses local ADC only on cache misses and isolates each project", async () => {
+  await project(async () => {
+    stubGcloud('echo "$JEV_TEST_GOOGLE_KEY"');
+    const token = randomUUID();
+    process.env.JEV_TEST_GOOGLE_KEY = token;
+    process.env.GEMINI_API_KEY = randomUUID();
+    writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\n`);
+    writeFileSync("src/b.ts", "export function add(x: number, y: number) { return x + y; }\n");
+    const sent: string[] = [];
+    globalThis.fetch = async (url, init) => {
+      const headers = new Headers(init?.headers);
+      const body = JSON.parse(String(init?.body));
+      sent.push(String(url));
+      const project = process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT;
+      if (String(url) !== `https://aiplatform.googleapis.com/v1beta1/projects/${project}/locations/global/decisions`
+        || headers.get("authorization") !== `Bearer ${token}` || headers.has("x-goog-api-key")
+        || headers.get("x-goog-user-project") !== project || body.model !== "gemini-decision-2") return new Response(null, { status: 403 });
+      return Response.json({ answers: Object.fromEntries(Object.keys(body.questions).map(id => [id, { type: "noul", noul: 0.1 }])),
+        usage: { total_input_tokens: 100, total_output_tokens: 0 } });
+    };
+    assert.equal((await cli([...cloudArgs, "--dry-run"])).code, 0);
+    assert.equal(existsSync("calls"), false);
+    const result = await cli([...cloudArgs, "--group", "file", "--record", "answers.json"]);
+    assert.equal(result.code, 0, JSON.stringify(result));
+    assert.equal(sent.length, 2);
+    assert.ok(!JSON.stringify(result).includes(token));
+    assert.ok(!readFileSync("answers.json", "utf8").includes(token));
+    assert.equal((await cli([...cloudArgs, "--group", "file"])).code, 0);
+    assert.equal(sent.length, 2);
+    assert.equal(readFileSync("calls", "utf8").trim(), "called");
+    process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT = "other-project";
+    assert.equal((await cli([...cloudArgs, "--group", "file"])).code, 0);
+    assert.equal(sent.length, 4);
+    assert.notEqual(modelCachePath("cache", cloudModel), modelCachePath("cache", "google:gemini-decision-2"));
+  });
+});
+
+await testAsync("cmd-model: Google Cloud rejects unsupported routes before loading credentials", async () => {
+  await project(async requests => {
+    stubGcloud("exit 1");
+    for (const flags of [["--model", "google-cloud:gemini-decision-1"], ["--model", cloudModel, "--base-url", "https://example.com"]]) {
+      assert.equal((await cli([...cloudArgs, ...flags])).code, 2);
+    }
+    for (const project of ["", "../wrong", "evil.example?x"]) {
+      process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT = project;
+      assert.equal((await cli([...cloudArgs, "--model", cloudModel])).code, 2);
+    }
+    assert.equal(existsSync("calls"), false);
+    assert.deepEqual(requests, []);
+  });
+});
+
+await testAsync("cmd-model: Google Cloud reports unavailable ADC without exposing gcloud output or borrowing API keys", async () => {
+  await project(async () => {
+    stubGcloud('echo "$JEV_TEST_GOOGLE_KEY" >&2\nexit 1');
+    const secret = randomUUID();
+    process.env.JEV_TEST_GOOGLE_KEY = secret;
+    process.env.GEMINI_API_KEY = randomUUID();
+    writeFileSync(".jev-lint.yaml", "model: google:gemini-decision-2\napiKeyEnv: JEV_TEST_GOOGLE_KEY\n");
+    let sent = 0;
+    globalThis.fetch = async () => { sent++; return new Response(null, { status: 401 }); };
+    const result = await cli([...cloudArgs, "--model", cloudModel]);
+    assert.equal(result.code, 3);
+    assert.equal(sent, 0);
+    assert.match(JSON.stringify(result), /gcloud auth application-default login/);
+    assert.ok(!JSON.stringify(result).includes(secret));
+    assert.equal(readFileSync("calls", "utf8").trim(), "called");
+  });
+});
+
+await testAsync("cmd-model: Google Cloud doctor checks local prerequisites without issuing tokens", async () => {
+  await project(async () => {
+    stubGcloud("exit 1");
+    writeFileSync(".jev-lint.yaml", "rules: { typescript/fn-name-promises: on }\n");
+    const args = ["doctor", "--model", cloudModel, "--json"];
+    const missing = await cli(args);
+    assert.equal(missing.code, 3);
+    assert.match(JSON.stringify(missing.value), /gcloud auth application-default login/);
+    writeFileSync("application_default_credentials.json", "{}");
+    const ready = await cli(args);
+    assert.equal(ready.code, 0, JSON.stringify(ready.value));
+    assert.equal(existsSync("calls"), false);
+  });
+});
 
 await testAsync("cmd-model: Gemini checks honor project credentials, cache reuse and missing verdicts", async () => {
   await project(async requests => {
