@@ -583,6 +583,17 @@ exec "$hook" "$@"
 `;
 }
 
+function hookCredentials(review: string): string {
+  return `set --
+if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
+  if [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
+    echo "jev-lint: no API key or Google Cloud project in the environment, skipping the ${review}" >&2
+    exit 0
+  fi
+  set -- --cloud-hook
+fi`;
+}
+
 /**
  * The pre-commit hook body `jev-lint init --pre-commit` writes to
  * `.jev-lint/hooks/pre-commit`.
@@ -595,9 +606,7 @@ exec "$hook" "$@"
  * `change` subject existed). Both block only on `error`, because a
  * probabilistic reviewer that refuses commits over a `warning` is one that
  * gets uninstalled -- everything else is printed and the commit goes
- * through. With no key in the environment it exits 0 with a note, because a
- * hook that fails every commit on a machine without the key is worse than
- * none. And a request that fails outright is exit 3 from `jev-lint` -- not a
+ * through. A request that fails outright is exit 3 from `jev-lint` -- not a
  * verdict about the commit, just a broken run -- so it is let through rather
  * than treated as a blocking exit code the way git treats every other
  * non-zero status; the alternative is a hook that fails every commit while
@@ -619,11 +628,8 @@ export function initialHook(): string {
 # the commit only on a rule with \`severity: error\`. Skip it once with
 # \`git commit --no-verify\`. A partially staged file is judged as it is on
 # disk, since the matcher reads files, not the index.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
-  echo "jev-lint: no API key or Google Cloud project in the environment, skipping the review" >&2
-  exit 0
-fi
-npx -y jev-lint review --staged --fail-on error
+${hookCredentials("review")}
+npx -y jev-lint review --staged --fail-on error "$@"
 status=$?
 # 3 is "the requests failed", which is not a verdict about this commit --
 # fall through to the next check exactly as a clean 0 does. Blocking on it
@@ -633,7 +639,7 @@ if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   exit "$status"
 fi
 
-npx -y jev-lint commits --staged --fail-on error
+npx -y jev-lint commits --staged --fail-on error "$@"
 status=$?
 if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   exit "$status"
@@ -658,15 +664,12 @@ export function initialPushHook(): string {
 # Judges the commits not yet on the upstream -- does each message describe
 # its diff -- prints every finding, and blocks the push only on a rule with
 # \`severity: error\`. Skip it once with \`git push --no-verify\`.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
-  echo "jev-lint: no API key or Google Cloud project in the environment, skipping the commit review" >&2
-  exit 0
-fi
+${hookCredentials("commit review")}
 if ! git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then
   echo "jev-lint: no upstream for this branch yet, skipping the commit review" >&2
   exit 0
 fi
-npx -y jev-lint commits '@{upstream}..HEAD' --fail-on error
+npx -y jev-lint commits '@{upstream}..HEAD' --fail-on error "$@"
 status=$?
 # 3 is "the requests failed", which is not a verdict about this push.
 # Blocking on it means being unable to push while offline, which is how

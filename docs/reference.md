@@ -358,6 +358,9 @@ library to use the [Google Cloud Decisions API](https://docs.cloud.google.com/ge
 (Preview). Enable billing and `aiplatform.googleapis.com` on the project.
 The caller needs `aiplatform.endpoints.predict`.
 
+Generated pre-commit and pre-push hooks use `JEV_LINT_GOOGLE_CLOUD_PROJECT`
+to enable review only when the selected model uses Google Cloud.
+
 For local use, sign in with the Google Cloud CLI to set up Application
 Default Credentials (ADC). Grant the user `serviceusage.services.use` on
 the project, which also supplies the quota for these requests.
