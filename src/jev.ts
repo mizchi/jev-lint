@@ -57,8 +57,8 @@ export class JevError extends Error {
   status: number;
   kind: JevErrorKind;
 
-  constructor(message: string, { status = 0, kind = "other" }: { status?: number; kind?: JevErrorKind } = {}) {
-    super(message);
+  constructor(message: string, { status = 0, kind = "other", ...options }: ErrorOptions & { status?: number; kind?: JevErrorKind } = {}) {
+    super(message, options);
     this.name = "JevError";
     this.status = status;
     // "too_big"   -> send fewer questions (the only recoverable 400)
@@ -402,9 +402,10 @@ export class Jev implements AskClient {
       let text: string;
       try {
         text = await res.text();
-      } catch {
+      } catch (cause) {
         this.control.signal.throwIfAborted();
         throw new JevError(`HTTP ${res.status}: could not read response body`, {
+          cause,
           status: res.status,
           kind: Jev.classify(res.status, ""),
         });

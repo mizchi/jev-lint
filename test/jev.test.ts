@@ -85,14 +85,15 @@ await testAsync("jev: an HTML 403 reaches the caller as a per-batch failure nami
   );
 });
 
-await testAsync("jev: a broken HTTP response body keeps the refusal status and hides the stream error", async () => {
+await testAsync("jev: a broken response keeps the refusal status and cause with a redacted message", async () => {
   for (const status of [401, 403]) {
+    const cause = new Error("private response detail");
     const client = new Jev({ apiKey: "fixture", fetch: async () => new Response(new ReadableStream({
-      start(controller) { controller.error(new Error("private response detail")); },
+      start(controller) { controller.error(cause); },
     }), { status }) });
     await assert.rejects(client.ask({}, { q: { type: "noul", instructions: {}, criteria: { true: "yes", false: "no" } } }),
       (error: unknown) => error instanceof JevError && error.kind === "auth" && error.status === status
-        && !error.message.includes("private response detail"));
+        && error.cause === cause && !error.message.includes(cause.message) && !JSON.stringify(error).includes(cause.message));
   }
 });
 
