@@ -79,7 +79,7 @@ export function migrateLegacyFile(file: string, { to, dryRun = false }: { to?: s
       if (!judgment || typeof candidate.id !== "string" || !record(candidate.reference) || !record(candidate.target) || !Array.isArray(candidate.context)) { skipped += 1; continue; }
       const key = documentJudgmentKey(candidate as never, raw.questionDigest, raw.model);
       // Dated at the epoch: a record carried over never outranks an answer recorded since.
-      ledger.put(key, { judgment, comparisonId: candidate.id, target: String(candidate.target.path) }, MIGRATED_AT);
+      ledger.put(key, { judgment, comparisonId: candidate.id, target: String(candidate.target.path), model: raw.model }, MIGRATED_AT);
     }
     return finish("documents", file, dir, ledger, skipped, dryRun, raw.model, () => loadDocumentLedger(dir));
   }

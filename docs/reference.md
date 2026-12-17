@@ -1505,9 +1505,10 @@ line sorted by key.
   unreadable file is a miss, reported on stderr.
 
 `jev-lint ledger compact` folds a ledger's files into one. With
-`--document-manifest`, only the answers that manifest still asks for are
-kept, and an incomplete snapshot (a missing source or selector) refuses to
-compact rather than drop answers it cannot see. Without a manifest, the
+`--document-manifest`, it prunes obsolete answers for the selected model
+and, on Google Cloud, the selected project. It keeps other models' and
+projects' answers and older entries without a recorded model. An incomplete
+snapshot (a missing source or selector) prevents compaction. Without a manifest, the
 verdict cache loses only duplicates. Run it on the main branch: it removes
 only the files it read, and entries keep their time, so a branch that adds a
 file meanwhile still merges cleanly. `--dry-run` prints the counts.

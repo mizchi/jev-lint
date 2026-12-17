@@ -31,13 +31,14 @@ const candidate = (comparison: DocumentInput["comparisons"][number], judgment: D
  */
 export const DOCUMENT_LEDGER_NAMESPACE = "jev-lint-documents-judgments-1";
 export const DEFAULT_DOCUMENT_LEDGER = ".jev-lint/judgments";
-export interface DocumentLedgerValue { judgment: RelationJudgment; comparisonId: string; target: string }
+export interface DocumentLedgerValue { judgment: RelationJudgment; comparisonId: string; target: string; model?: string }
 export type DocumentLedger = Ledger<DocumentLedgerValue>;
 const readLedgerValue = (raw: unknown): DocumentLedgerValue | null => {
   if (!raw || typeof raw !== "object") return null;
   const v = raw as Partial<DocumentLedgerValue>;
   const judgment = readRelationJudgment({ ...(v.judgment as object | undefined), type: "choice" });
-  return judgment && typeof v.comparisonId === "string" && typeof v.target === "string" ? { judgment, comparisonId: v.comparisonId, target: v.target } : null;
+  if (!judgment || typeof v.comparisonId !== "string" || typeof v.target !== "string") return null;
+  return { judgment, comparisonId: v.comparisonId, target: v.target, ...(typeof v.model === "string" && { model: v.model }) };
 };
 export function loadDocumentLedger(dir: string = DEFAULT_DOCUMENT_LEDGER): DocumentLedger { return Ledger.load(dir, DOCUMENT_LEDGER_NAMESPACE, readLedgerValue); }
 
@@ -86,7 +87,7 @@ export async function scanDocuments(raw: DocumentInput, { client, clientOptions,
       const answer = await client.askSplitting(comparison, { q0000: structuredClone(question) }); judgment = readRelationJudgment(answer.answers?.q0000);
       if (!judgment) errors.push({ comparisonId: comparison.id, code: "unusable-answer" });
     } catch { errors.push({ comparisonId: comparison.id, code: "request-failed" }); }
-    if (judgment && ledger) ledger.put(key, { judgment, comparisonId: comparison.id, target: comparison.target.path });
+    if (judgment && ledger) ledger.put(key, { judgment, comparisonId: comparison.id, target: comparison.target.path, model: client.model });
     candidates.push(candidate(comparison, judgment, question));
   }
   let changed = false;

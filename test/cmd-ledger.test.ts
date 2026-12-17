@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { main } from "../src/cli/main.ts";
 import { Jev } from "../src/jev.ts";
+import { answeringModel } from "../src/model.ts";
 import { Cache } from "../src/cache.ts";
 import { loadDocumentLedger, prepareDocuments, replayDocuments, scanDocuments, type DocumentManifest } from "../src/documents.ts";
 import { testAsync } from "./harness.ts";
 
-const answering = (choice: string) => new Jev({ apiKey: "fixture", fetch: async () => Response.json({ model: "jev-1.14.0", answers: { q0000: {
+const answering = (choice: string, model = "jev-1.14.0") => new Jev({ model, apiKey: "fixture", fetch: async () => Response.json({ model, answers: { q0000: {
   type: "choice", choice, confidence: 1, probabilities: { supports: 0, contradicts: 0, unrelated: 0, insufficient_context: 0, [choice]: 1 },
 } } }) });
 const manifest: DocumentManifest = { schema: "jev-lint-documents-manifest-1", files: { a: { path: "a.md", role: "reference" }, b: { path: "b.md", role: "document" } },
@@ -80,6 +81,39 @@ await testAsync("cmd-ledger: compact keeps one file of the manifest's live answe
     rmSync(join(cwd, "a.md"));
     assert.equal((await cli(["ledger", "compact", "--document-manifest", "manifest.json"])).code, 3, "a missing source would drop answers it cannot see");
     assert.equal(readdirSync(dir).length, 1);
+  });
+});
+
+await testAsync("cmd-ledger: pruning one Cloud project preserves offline replay for another", async () => {
+  await inProject(async (cwd, cli) => {
+    const previous = process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT;
+    const selector = "google-cloud:gemini-decision-2";
+    const dir = join(cwd, ".jev-lint", "judgments");
+    const input = prepareDocuments(manifest, { cwd });
+    try {
+      const record = async (project: string, choice: string) => {
+        process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT = project;
+        const model = answeringModel(selector), ledger = loadDocumentLedger(dir);
+        await scanDocuments(input, { client: answering(choice, model), ledger });
+        ledger.flush({ model });
+        return model;
+      };
+      const a = await record("project-alpha", "supports");
+      const b = await record("project-bravo", "contradicts");
+      const args = ["ledger", "compact", "--document-manifest", "manifest.json", "--model", selector, "--json"];
+      const plan = await cli([...args, "--dry-run"]);
+      assert.equal(JSON.parse(plan.out).dropped, 0);
+      assert.equal((await cli(args)).code, 0);
+      const ledger = loadDocumentLedger(dir);
+      assert.equal(replayDocuments(input, ledger, { model: a }).candidates[0].judgment?.choice, "supports");
+      assert.equal(replayDocuments(input, ledger, { model: b }).candidates[0].judgment?.choice, "contradicts");
+      writeFileSync(join(cwd, "b.md"), "New requirement.");
+      assert.equal(JSON.parse((await cli(args)).out).dropped, 1);
+      assert.equal(replayDocuments(input, loadDocumentLedger(dir), { model: a }).status, "complete");
+    } finally {
+      if (previous === undefined) delete process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT;
+      else process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT = previous;
+    }
   });
 });
 
