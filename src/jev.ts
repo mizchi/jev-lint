@@ -20,7 +20,7 @@
  * approximate.
  */
 import { estimateTokens } from "./batch.ts";
-import { abortable, RequestControl, type RequestControls, type SendPermit } from "./request-control.ts";
+import { abortable, RequestControl, type RequestControls } from "./request-control.ts";
 import type { Question, Spend, SystemOneResponse } from "./types.ts";
 
 export const DEFAULT_BASE_URL = "https://api.typesafe.ai";
@@ -406,13 +406,12 @@ export class Jev implements AskClient {
         continue;
       }
       await this.pacer.take(estimated, signal);
-      let permit: Readonly<SendPermit> | undefined;
+      let release: (() => void) | undefined;
       try {
-        permit = this.control.reserve(estimated, this.estimateUsd(estimated), signal);
-        await this.control.authorize(permit, signal);
+        release = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
         signal.throwIfAborted();
       } catch (error) {
-        if (permit) this.control.release(permit);
+        release?.();
         this.pacer.settle(estimated, 0);
         throw error;
       }
