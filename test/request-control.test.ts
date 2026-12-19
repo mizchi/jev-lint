@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
 import { Jev } from "../src/jev.ts";
 import { testAsync } from "./harness.ts";
 
@@ -13,6 +14,27 @@ await testAsync("request-control: consent is checked again for every outbound re
   await assert.rejects(client.ask({}, questions), /withdrawn/);
   assert.equal(sent, 1);
   assert.equal(checked, 2);
+});
+
+await testAsync("request-control: refused consent returns only the unsent reservation", async () => {
+  const state = { source: "x".repeat(3000) };
+  for (const budget of [{ maxRequests: 1 }, { maxInputTokens: 1300 }, { maxUsd: 0.00006 }]) {
+    const permits = new Set<number>();
+    let sends = 0;
+    const client = new Jev({
+      apiKey: randomUUID(), budget,
+      beforeSend: async ({ request }) => {
+        assert.ok(!permits.has(request));
+        permits.add(request);
+        if (permits.size === 1) throw new Error("withdrawn");
+      },
+      fetch: async () => { sends++; return Response.json({ answers: {} }); },
+    });
+    await assert.rejects(client.ask(state, questions), /withdrawn/);
+    await client.ask(state, questions);
+    await assert.rejects(client.ask(state, questions), /budget/);
+    assert.equal(sends, 1);
+  }
 });
 
 await testAsync("request-control: concurrent requests cannot overspend the request budget", async () => {

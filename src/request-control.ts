@@ -13,10 +13,21 @@ export interface RequestControls {
   beforeSend?: (permit: Readonly<SendPermit>) => Promise<void>;
 }
 
+export function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
+  });
+}
+
 /** A client-wide budget. Reservations happen before awaiting consent, including retries. */
 export class RequestControl {
   readonly signal: AbortSignal;
   private requests = 0;
+  private permitId = 0;
   private tokens = 0;
   private usd = 0;
   private readonly deadline: number;
@@ -32,7 +43,7 @@ export class RequestControl {
     this.signal = signals.length ? AbortSignal.any(signals) : new AbortController().signal;
   }
 
-  async authorize(tokens: number, usd: number, signal = this.signal): Promise<void> {
+  reserve(tokens: number, usd: number, signal: AbortSignal): Readonly<SendPermit> {
     signal.throwIfAborted();
     if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
     const budget = this.options.budget;
@@ -41,18 +52,18 @@ export class RequestControl {
     this.requests++;
     this.tokens += tokens;
     this.usd += usd;
-    const permit = Object.freeze({ request: this.requests, estimatedInputTokens: tokens, estimatedUsd: usd });
-    if (this.options.beforeSend) {
-      await new Promise<void>((resolve, reject) => {
-        const aborted = () => reject(signal.reason);
-        signal.addEventListener("abort", aborted, { once: true });
-        Promise.resolve().then(() => { signal.throwIfAborted(); return this.options.beforeSend!(permit); })
-          .then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
-        if (signal.aborted) aborted();
-      });
-    }
-    signal.throwIfAborted();
+    return Object.freeze({ request: ++this.permitId, estimatedInputTokens: tokens, estimatedUsd: usd });
+  }
+
+  async authorize(permit: Readonly<SendPermit>, signal: AbortSignal): Promise<void> {
+    if (this.options.beforeSend) await abortable(this.options.beforeSend(permit), signal);
     if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
+  }
+
+  release(permit: Readonly<SendPermit>): void {
+    this.requests--;
+    this.tokens -= permit.estimatedInputTokens;
+    this.usd -= permit.estimatedUsd;
   }
 
   async wait(ms: number, signal = this.signal): Promise<void> {

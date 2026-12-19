@@ -20,7 +20,7 @@
  * approximate.
  */
 import { estimateTokens } from "./batch.ts";
-import { RequestControl, type RequestControls } from "./request-control.ts";
+import { abortable, RequestControl, type RequestControls, type SendPermit } from "./request-control.ts";
 import type { Question, Spend, SystemOneResponse } from "./types.ts";
 
 export const DEFAULT_BASE_URL = "https://api.typesafe.ai";
@@ -396,7 +396,7 @@ export class Jev implements AskClient {
       signal.throwIfAborted();
       let transport: typeof fetch;
       try {
-        transport = await this.beforeRequest(signal) ?? this.transport;
+        transport = await abortable(this.beforeRequest(signal), signal) ?? this.transport;
       } catch (cause) {
         signal.throwIfAborted();
         if (cause instanceof JevError) await retry(cause);
@@ -406,8 +406,16 @@ export class Jev implements AskClient {
         continue;
       }
       await this.pacer.take(estimated, signal);
-      await this.control.authorize(estimated, this.estimateUsd(estimated), signal);
-      signal.throwIfAborted();
+      let permit: Readonly<SendPermit> | undefined;
+      try {
+        permit = this.control.reserve(estimated, this.estimateUsd(estimated), signal);
+        await this.control.authorize(permit, signal);
+        signal.throwIfAborted();
+      } catch (error) {
+        if (permit) this.control.release(permit);
+        this.pacer.settle(estimated, 0);
+        throw error;
+      }
       const started = Date.now();
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), this.timeoutMs);
@@ -420,7 +428,7 @@ export class Jev implements AskClient {
             "content-type": "application/json",
           },
           body,
-          signal: AbortSignal.any([ac.signal, signal]),
+          signal: AbortSignal.any([ac.signal, this.control.signal]),
         });
       } catch (err: unknown) {
         clearTimeout(timer);

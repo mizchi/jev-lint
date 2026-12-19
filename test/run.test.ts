@@ -485,9 +485,9 @@ await testAsync("run: a refusal stops a second batch waiting for permission but 
     let sends = 0, waiting = false;
     const controller = new AbortController();
     const client = new Provider({
-      apiKey: randomUUID(), accountId: "test", requestIntervalMs: 0, signal: controller.signal,
+      apiKey: randomUUID(), accountId: "test", requestIntervalMs: 0, signal: controller.signal, budget: { maxRequests: 2 },
       beforeSend: async ({ request }) => {
-        if (request === 2) { waiting = true; await new Promise<void>(() => {}); }
+        if (request === 2 && !waiting) { waiting = true; await new Promise<void>(() => {}); }
       },
       fetch: async () => { sends++; return new Response(null, { status: 401 }); },
     });
