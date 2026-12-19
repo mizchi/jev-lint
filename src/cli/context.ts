@@ -22,13 +22,12 @@ import { describeMigration, legacyCacheDir, legacyCacheFileFor, migrateLegacyFil
  * and a legacy file found where the ledger now lives is converted and removed.
  * A dry run reports what it would migrate and writes nothing.
  */
-function migrateCacheSetting(path: string, dryRun: boolean, log: Log, announce = true): string {
+function migrateCacheSetting(path: string, dryRun: boolean, log: Log): string {
   const asDir = legacyCacheDir(path);
   const dir = asDir ?? path;
   if (asDir) log(`cache: ${path} names a 0.9 single-file cache; since 0.10 the cache is a ledger directory, so ${dir} is used. Point \`cache:\` at the directory`);
   const legacy = asDir ? path : legacyCacheFileFor(dir);
-  // `ledger migrate` owns its sources and destinations; it gets no automatic migration first.
-  if (announce && existsSync(legacy)) {
+  if (existsSync(legacy)) {
     try {
       const result = migrateLegacyFile(legacy, { to: dir, dryRun });
       log(dryRun && result.kind === "cache" ? `would ${describeMigration(result).replace(/^migrated/, "migrate")}` : describeMigration(result));
@@ -47,8 +46,8 @@ export interface Context {
   cachePath: string | null;
 }
 
-export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false, prepush = false }: {
-  migrate?: boolean; precommit?: boolean; prepush?: boolean;
+export function resolveContext(opts: Options, rest: string[], log: Log, { ledgerMigration = false, precommit = false, prepush = false }: {
+  ledgerMigration?: boolean; precommit?: boolean; prepush?: boolean;
 } = {}): Context | null | undefined {
   const skipCloudHook = (loaded?: LoadedConfig) => {
     if (!opts.cloudHook) return false;
@@ -100,6 +99,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   if (configPath && !opts.quiet) log(`using ${configPath}`);
 
   const baseDir = configPath ? dirname(resolve(configPath)) : process.cwd();
+  if (ledgerMigration) return { config, configPath, baseDir, argPaths, cachePath: null };
   // The cache moved in 0.5. The old file is not read -- its keys are of
   // another schema anyway -- and it is named so it does not sit there as a
   // second, stale cache.
@@ -111,7 +111,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
     protectSettings(opts, config);
     cachePath = modelCachePath(opts.cache === "none" ? null : resolve(baseDir, opts.cache), opts.model);
   } catch (error) { log(`model error: ${(error as Error).message}`); return null; }
-  if (cachePath) cachePath = migrateCacheSetting(cachePath, opts.dryRun, log, migrate);
+  if (cachePath) cachePath = migrateCacheSetting(cachePath, opts.dryRun, log);
   return { config, configPath, baseDir, argPaths, cachePath };
 }
 
