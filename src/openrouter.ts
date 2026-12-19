@@ -32,8 +32,7 @@ export class OpenRouter extends Jev {
       fetch: async (_url, init) => {
         const response = await transport(OPENROUTER_ENDPOINT, init);
         if (!response.ok) return response;
-        let value: unknown;
-        try { value = await response.json(); } catch { throw new JevError("OpenRouter returned invalid JSON"); }
+        const value = await Jev.readProviderJson(response, "OpenRouter");
         if (!record(value) || typeof value.model !== "string" || !record(value.answers) || !record(value.usage)
           || ![value.usage.input_tokens, value.usage.output_tokens].every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)
           || typeof value.usage.cost !== "number" || !Number.isFinite(value.usage.cost) || value.usage.cost < 0) throw new JevError("OpenRouter returned invalid answers or measured usage");

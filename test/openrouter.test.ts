@@ -130,7 +130,7 @@ async function withDelayedConsent(check: (requests: {
     const permission = new Promise<void>(resolve => { allow = resolve; });
     const stop = new AbortController();
     const client = new TimedRouter({
-      apiKey: randomUUID(), requestIntervalMs: 100,
+      apiKey: randomUUID(), requestIntervalMs: 100, budget: { maxRequests: 2 },
       beforeSend: async ({ request }) => {
         if (request === 1) await permission;
         if (deny) { deny = false; throw new Error("denied"); }
@@ -181,6 +181,21 @@ await testAsync("openrouter: a denial leaves the preceding delayed send's interv
     await advance(10);
     await denied;
     await checkInterval(ask(), sends, 10);
+  });
+});
+
+await testAsync("openrouter: consent withdrawn during the final pacing wait prevents a send", async () => {
+  await withDelayedConsent(async ({ ask, first, allow, denyNext, sends }) => {
+    await advance(90);
+    allow();
+    await first;
+    const next = ask();
+    await advance(0);
+    await advance(10);
+    denyNext();
+    await Promise.all([assert.rejects(next, /denied/), advance(90)]);
+    assert.equal(sends(), 1);
+    await ask();
   });
 });
 

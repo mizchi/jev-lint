@@ -2,9 +2,9 @@
  * `jev-lint init`: a starter config, or a git hook.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { CONFIG_NAMES, cloudGrant, hookShim, initialConfig, initialHook, initialPushHook, isLegacyShim } from "../config.ts";
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { CONFIG_NAMES, cloudGrant, customCloudHook, hookShim, initialConfig, initialHook, initialPushHook, isLegacyShim } from "../config.ts";
 import { API_KEY_VARS, fromEnv } from "../jev.ts";
 import { loadRules, shippedRulesPath } from "../rules.ts";
 import type { Options, Log } from "./args.ts";
@@ -54,6 +54,16 @@ export function cmdInit(opts: Options, out: Log, log: Log): number {
   out("package's own corpus -- see `jev-lint gaps` and `jev-lint calibrate`");
   out("before trusting them on your code.");
   return 0;
+}
+
+function installHookFile(path: string, contents: string, mode: number, replace: boolean) {
+  const dir = mkdtempSync(join(dirname(path), ".jev-lint-"));
+  const temp = join(dir, "hook");
+  try {
+    writeFileSync(temp, contents, { mode, flag: "wx" });
+    if (replace) renameSync(temp, path);
+    else linkSync(temp, path);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 /**
@@ -108,8 +118,7 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
     return 2;
   }
 
-  const enableCloud = opts.cloudHook && !granted;
-  if (!writeBody && !writeShim && !enableCloud) {
+  if (!writeBody && !writeShim && (!opts.cloudHook || granted)) {
     log(`${body} already exists; pass --force to overwrite it`);
     return 2;
   }
@@ -118,7 +127,7 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
     const generate = which === "pre-commit" ? initialHook : initialPushHook;
     if (writeBody) {
       mkdirSync(bodyDir, { recursive: true });
-      writeFileSync(body, generate(opts.cloudHook), { mode: 0o755 });
+      installHookFile(body, generate(opts.cloudHook), 0o755, bodyExists);
     } else {
       const tracked = readFileSync(body, "utf8");
       if (opts.cloudHook ? tracked !== generate(true) : tracked.includes("--cloud-hook")) {
@@ -128,9 +137,9 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
     }
     if (writeShim) {
       mkdirSync(hooksDir, { recursive: true });
-      writeFileSync(shimPath, shim, { mode: 0o755 });
+      installHookFile(shimPath, shim, 0o755, legacy);
     }
-    if (enableCloud) writeFileSync(grant, "", { flag: "wx" });
+    if (opts.cloudHook) installHookFile(grant, generate(true), 0o600, granted);
     if (!opts.cloudHook && granted) rmSync(grant);
   } catch (err: unknown) {
     log(`could not install ${which}: ${String(err).slice(0, 160)}`);
@@ -152,8 +161,8 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
     out(`${shimPath} already points at it`);
   } else {
     out(`${shimPath} already exists and was left alone; add this line to it:`);
-    const mode = opts.cloudHook ? `[ -f "$(git rev-parse --git-path ${cloudGrant(which)})" ] && JEV_LINT_CLOUD_HOOK=1 ` : "";
-    out(`  ${mode}"$(git rev-parse --show-toplevel)"/${relBody}`);
+    const command = opts.cloudHook ? customCloudHook(which) : `"$(git rev-parse --show-toplevel)"/${relBody}`;
+    out(`  ${command}`);
   }
   out("");
   out("The hook itself is tracked in the repository, so it is reviewed like");

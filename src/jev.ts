@@ -337,6 +337,14 @@ export class Jev implements AskClient {
     return this.pacer.rate;
   }
 
+  protected static async readProviderJson(response: Response, provider: string): Promise<unknown> {
+    try { return await response.json(); }
+    catch (cause) {
+      const detail = cause instanceof SyntaxError ? "returned invalid JSON" : "response body could not be read";
+      throw new JevError(`${provider} ${detail}`, { status: response.status, cause });
+    }
+  }
+
   /**
    * What a failed status means for the caller.
    *
@@ -438,6 +446,7 @@ export class Jev implements AskClient {
           const delay = slot.delay();
           if (delay <= 0) break;
           await this.waitForRequest(delay, signal);
+          await reservation.revalidate();
         }
         reservation.commit();
       } catch (error) {
@@ -464,8 +473,7 @@ export class Jev implements AskClient {
       } catch (err: unknown) {
         clearTimeout(timer);
         signal.throwIfAborted();
-        if (err instanceof JevError && err.kind === "auth") throw err;
-        await retry(new JevError(`network: ${String(err).slice(0, 200)}`, { kind: "transient" }));
+        await retry(err instanceof JevError ? err : new JevError(`network: ${String(err).slice(0, 200)}`, { kind: "transient" }));
         continue;
       }
       let text = "";
@@ -478,7 +486,7 @@ export class Jev implements AskClient {
         readError = new JevError(`HTTP ${res.status}: ${timedOut ? "response body timed out" : "could not read response body"}`, {
           cause,
           status: res.status,
-          kind: res.ok && !timedOut ? "transient" : Jev.classify(res.status, "", res.headers),
+          kind: Jev.classify(res.status, "", res.headers),
         });
       } finally {
         clearTimeout(timer);

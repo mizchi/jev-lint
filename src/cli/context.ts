@@ -46,18 +46,25 @@ export interface Context {
   cachePath: string | null;
 }
 
-export function apiKeyHookMode(opts: Options, command: string): "marked" | "ambiguous" | null {
-  if (command !== "review" && command !== "commits") return null;
+type HookMode = "marked" | "ambiguous" | "cloud" | null;
+
+export function gitHookMode(opts: Options): HookMode {
   if (process.env.JEV_LINT_API_KEY_HOOK === "1") return "marked";
-  if (opts.cloudHook || opts.model !== null) return null;
+  if (opts.cloudHook) return "cloud";
+  if (opts.model !== null) return null;
   return process.env.GIT_PREFIX === undefined ? null : "ambiguous";
 }
 
-export function resolveContext(opts: Options, rest: string[], log: Log, { ledgerMigration = false, precommit = false, apiKeyHook = false }: {
-  ledgerMigration?: boolean; precommit?: boolean; apiKeyHook?: boolean;
+export function skipHookForModel(mode: HookMode, opts: Options): boolean {
+  if (mode === null) return false;
+  return isCloudModel(opts.model) ? mode !== "cloud" : opts.cloudHook;
+}
+
+export function resolveContext(opts: Options, rest: string[], log: Log, { ledgerMigration = false, precommit = false, hook = null }: {
+  ledgerMigration?: boolean; precommit?: boolean; hook?: HookMode;
 } = {}): Context | null | undefined {
   const skipCloudHook = (loaded?: LoadedConfig) => {
-    if (!opts.cloudHook) return false;
+    if (hook === null || !opts.cloudHook) return false;
     const { model, source } = resolveModelSelection(opts.model, loaded?.config);
     if (loaded?.errors.length !== 0 && source !== "option" && source !== "config") return false;
     return !isCloudModel(model);
@@ -93,7 +100,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { ledger
   if (configErrors.length > 0) return null;
   for (const w of configWarnings) log(`config warning: ${w}`);
   applyConfig(opts, config, explicit);
-  if (apiKeyHook && isCloudModel(opts.model)) return undefined;
+  if (skipHookForModel(hook, opts)) return undefined;
   if (precommit && config.hooks?.precommit) {
     Object.assign(opts, { ruleSettings: precommitRules(config) });
     if (!opts.quiet) log(`using hooks.precommit rules (${config.hooks.precommit.extends ? "extends" : "independent"})`);

@@ -167,6 +167,7 @@ options:
       --write             introspect: create a new config from complete recommendations
       --introspect        init: use Jev's starter recommendations; --dry-run only plans
       --cloud-hook        init: use the local CLI for Google Cloud with --pre-commit or --pre-push
+                          review, commits, run with a Git rule: enable Google Cloud in a hook
       --explain-scope     explain file eligibility and exclusions without matching or model requests
       --artifact <path>   baseline/report: a scan or relation wire artifact
       --baseline <path>   accepted-findings ledger, separate from verdict caches and eval baselines

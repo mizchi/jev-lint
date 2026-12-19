@@ -10,7 +10,7 @@ import { parseArgs, USAGE, type Deps, type Log } from "./args.ts";
 import { cmdCalibrate, cmdGaps } from "./cmd-calibrate.ts";
 import { cmdCheck } from "./cmd-check.ts";
 import { cmdScan } from "./cmd-scan.ts";
-import { apiKeyHookMode, configuredModel, resolveContext } from "./context.ts";
+import { configuredModel, gitHookMode, resolveContext, skipHookForModel } from "./context.ts";
 import { cmdEval } from "./cmd-eval.ts";
 import { cmdInit } from "./cmd-init.ts";
 import { cmdReplay } from "./cmd-replay.ts";
@@ -56,8 +56,9 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   const out: Log = deps.out ?? ((s) => process.stdout.write(`${s}\n`));
   const client = deps.client ?? null;
   const installingHook = command === "init" && (opts.preCommit || opts.prePush);
-  if (opts.cloudHook && !installingHook && command !== "review" && command !== "commits") {
-    log("--cloud-hook requires init --pre-commit, init --pre-push, review or commits");
+  const directHook = command === "review" || command === "commits";
+  if (opts.cloudHook && !installingHook && !directHook && command !== "run") {
+    log("--cloud-hook requires init --pre-commit, init --pre-push, review, commits or run with a Git rule");
     return 2;
   }
   if (opts.deprecatedAt) log("warning: --at is deprecated; use --threshold");
@@ -109,21 +110,22 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   if (command === "baseline" || command === "report") return cmdArtifact(command, opts, out, log);
   if (opts.format === "sarif" && (opts.dryRun || !["auto", "check", "review", "run", "scan", "replay"].includes(command))) { log("SARIF supports auto, check, review, scan and replay results; use JSON for plans"); return 2; }
 
-  const keyHook = apiKeyHookMode(opts, command);
+  const hook = gitHookMode(opts);
   const context = resolveContext(opts, rest, log, {
     ledgerMigration: command === "ledger" && opts.paths[0] === "migrate",
-    precommit: opts.staged && (command === "review" || command === "commits"),
-    apiKeyHook: keyHook !== null,
+    precommit: opts.staged && directHook,
+    hook: directHook ? hook : null,
   });
-  if (context === undefined) {
-    if (keyHook === "ambiguous") {
+  const skipHook = () => {
+    if (hook === "ambiguous") {
       log("jev-lint: cannot distinguish a Git alias from a hook. Pass --model for a manual Cloud review or --cloud-hook to enable Cloud in a hook.");
       return 3;
     }
-    log(opts.cloudHook ? "jev-lint: skipping the Google Cloud hook because no Cloud model was selected"
+    log(hook === "cloud" ? "jev-lint: skipping the Google Cloud hook because no Cloud model was selected"
       : "jev-lint: skipping Google Cloud review in an API key hook; install with --cloud-hook to enable it");
     return 0;
-  }
+  };
+  if (context === undefined) return skipHook();
   if (!context) return 2;
   const { config, configPath, baseDir, argPaths, cachePath } = context;
   if (command === "ledger") return cmdLedger({ ...opts, paths: argPaths }, out, log, { baseDir, cachePath });
@@ -150,6 +152,14 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
 
   const selected = selectForRun(command, opts, config, argPaths, log, baseDir, configPath !== null);
   if (!selected) return 2;
+  if (command === "run") {
+    if (selected.command === "commits") {
+      if (skipHookForModel(hook, opts)) return skipHook();
+    } else if (opts.cloudHook) {
+      log("run --cloud-hook requires a Git rule");
+      return 2;
+    }
+  }
   const { rules, rangeArg } = selected;
   command = selected.command;
   if (opts.explainScope) return cmdScope(command, rules, opts, out, log);

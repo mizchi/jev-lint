@@ -60,7 +60,9 @@ const result = await scan({
 These variables and authorization functions are supplied by the integration.
 Credentials stay in the environment. The client has no PR-writing capability.
 `beforeSend` runs before **each transport attempt**, including retries and split
-requests, after pacing. A rejected authorization prevents sending. Cancellation
+requests, after pacing. If another dispatch adds a wait while authorization
+is pending, the client rechecks the same permit after that wait.
+A rejected authorization prevents sending. Cancellation
 interrupts pacing, authorization, transport, and retry waits. A custom `AskClient`
 must implement its own outbound controls and supply `endpointIdentity` to `scan`.
 
