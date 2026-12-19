@@ -61,8 +61,7 @@ export class Gemini extends Jev {
         throw new RejectedAdcToken("Google Cloud HTTP 401: check credentials", { kind: "auth", status: 401 });
       }
       if (!response.ok) return response;
-      let value: unknown;
-      try { value = await response.json(); } catch { throw new JevError("Gemini returned invalid JSON"); }
+      const value = await Jev.readProviderJson(response, "Gemini");
       if (!record(value) || !record(value.answers) || !record(value.usage)
         || ![value.usage.total_input_tokens, value.usage.total_output_tokens].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)
         || value.usage.total_output_tokens !== 0) throw new JevError("Gemini returned invalid answers or token usage");

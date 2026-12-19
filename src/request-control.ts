@@ -77,10 +77,14 @@ export class RequestControl {
       this.tokens += tokens;
       this.usd += usd;
     };
-    try {
+    const revalidate = async () => {
+      check();
       if (this.options.beforeSend) await abortable(this.options.beforeSend(permit), signal);
       check();
-      return { commit, release };
+    };
+    try {
+      await revalidate();
+      return { commit, release, revalidate };
     } catch (error) {
       release();
       throw error;

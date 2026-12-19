@@ -1,5 +1,8 @@
 import { strict as assert } from "node:assert";
 import { Jev, JevError, Pacer, API_KEY_VARS, DEFAULT_BASE_URL, DEFAULT_MODEL, fromEnv, requestSession } from "../src/jev.ts";
+import { Clef } from "../src/clef.ts";
+import { Gemini } from "../src/gemini.ts";
+import { OpenRouter } from "../src/openrouter.ts";
 import { randomUUID } from "node:crypto";
 import { questionId } from "../src/questions.ts";
 import type { Question } from "../src/types.ts";
@@ -173,14 +176,12 @@ await testAsync("jev: temporary credential failures retry before sending, with t
   }
 });
 
-await testAsync("jev: a broken success or server error can recover on the next request", async () => {
-  for (const status of [200, 503]) {
-    let sent = 0;
-    const client = new Jev({ apiKey: "fixture", retries: 1, fetch: async () =>
-      ++sent === 1 ? broken(status, new Error()) : Response.json({ answers: { q: { type: "noul", noul: 0.5 } } }) });
-    assert.ok((await client.ask({}, request)).answers?.q);
-    assert.equal(sent, 2);
-  }
+await testAsync("jev: a broken server error can recover on the next request", async () => {
+  let sent = 0;
+  const client = new Jev({ apiKey: randomUUID(), retries: 1, fetch: async () =>
+    ++sent === 1 ? broken(503, new Error()) : Response.json({ answers: { q: { type: "noul", noul: 0.5 } } }) });
+  assert.ok((await client.ask({}, request)).answers?.q);
+  assert.equal(sent, 2);
 });
 
 await testAsync("jev: a broken response keeps the refusal status and cause with a redacted message", async () => {
@@ -209,20 +210,29 @@ await testAsync("jev: an unreadable HTML 403 affects only the blocked request", 
   }
 });
 
-await testAsync("jev: a timeout after success headers never repeats a potentially paid request", async () => {
-  let sends = 0;
-  const client = new Jev({ apiKey: randomUUID(), retries: 1, timeoutMs: 20, fetch: async (_, init) => {
-    if (++sends > 1) return Response.json({ answers: {} });
-    return new Response(new ReadableStream({
-      start(controller) {
-        init!.signal!.addEventListener("abort", () => controller.error(init!.signal!.reason), { once: true });
-      },
-    }), { headers: { "retry-after": "0" } });
-  } });
-  await assert.rejects(client.ask({}, request), (err: unknown) => err instanceof JevError && err.status === 200);
-  assert.equal(sends, 1);
-  assert.equal(client.spent.retried, 0);
-});
+for (const Provider of [Jev, Gemini, OpenRouter, Clef]) {
+  await testAsync(`jev: ${Provider.name} never repeats a request after success headers`, async () => {
+    for (const timeout of [false, true]) {
+      let sends = 0;
+      const cause = new Error("private response detail");
+      const transport: typeof fetch = async (_, init) => {
+        sends++;
+        if (!timeout) return broken(200, cause);
+        return new Response(new ReadableStream({
+          start(controller) {
+            init!.signal!.addEventListener("abort", () => controller.error(init!.signal!.reason), { once: true });
+          },
+        }), { headers: { "retry-after": "0" } });
+      };
+      const options = { apiKey: randomUUID(), accountId: "example", retries: 1, timeoutMs: 20, fetch: transport };
+      const client = new Provider(options);
+      await assert.rejects(client.ask({}, request), (err: unknown) => err instanceof JevError && err.status === 200
+        && (timeout || err.cause === cause) && !err.message.includes(cause.message));
+      assert.equal(sends, 1);
+      assert.equal(client.spent.retried, 0);
+    }
+  });
+}
 
 await testAsync("jev: a stalled response body is still subject to the request timeout", async () => {
   let aborted = false;

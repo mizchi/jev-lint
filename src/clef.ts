@@ -30,9 +30,7 @@ export class Clef extends Jev {
           `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/@cf/cloudflare/${model}`, init,
         );
         if (!response.ok) return response;
-        let payload: unknown;
-        try { payload = await response.json(); }
-        catch { throw new JevError("Clef returned invalid JSON"); }
+        const payload = await Jev.readProviderJson(response, "Clef");
         if (!isObject(payload)) throw new JevError("Clef returned an invalid response");
         if (payload.success === false) throw new JevError("Workers AI returned success: false");
         const result = "result" in payload ? payload.result : payload;
