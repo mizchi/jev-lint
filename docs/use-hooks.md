@@ -19,6 +19,9 @@ npx -y jev-lint init --pre-commit
 npx -y jev-lint init --pre-push
 ```
 
+For [Google Cloud](reference.md#google-cloud), install either hook with
+`--cloud-hook` to use the project-local CLI and the selected Cloud model.
+
 Each writes **two files**: the hook itself, into the repository at
 `.jev-lint/hooks/<name>`, tracked and reviewable like any other file; and a
 four-line shim at `<git hooks dir>/<name>` that finds it and runs it. The
@@ -140,8 +143,10 @@ is never judged; the second one judges everything on it.
 
 Both hooks exit 0 and say why, rather than failing, when:
 
-- **there is no API key in the environment.** `TYPESAFE_API_KEY` or
-  `TYPESAFEAI_API_KEY`. A contributor without a key can still commit.
+- **The default hooks have no API key.** They check `TYPESAFE_API_KEY`,
+  `TYPESAFEAI_API_KEY`, `OPENROUTER_API_KEY` and `GEMINI_API_KEY`.
+- **Cloud hooks have no project** in `JEV_LINT_GOOGLE_CLOUD_PROJECT` or the
+  selected model uses a different provider.
 - **a request fails outright** -- offline, an expired key, a rate-limit
   storm, the service down. See below.
 - **(pre-push only) the branch has no upstream yet.**
@@ -155,9 +160,9 @@ running `init`, is a hook the team removes.
 
 ## When it blocks
 
-Only `--fail-on error`, and **no shipped rule ships at `severity: error`**.
-So out of the box, nothing blocks: you get the findings printed and the
-commit goes through.
+The hooks stop on configuration errors (exit 2). Cloud hooks also require
+the local CLI when a project is set. For findings, the hooks use
+`--fail-on error`. All shipped rules start below that severity.
 
 To make a rule blocking, give it `error` in `.jev-lint.yaml` — after it has
 earned it on your own code, not before:

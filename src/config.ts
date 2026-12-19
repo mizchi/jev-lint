@@ -583,15 +583,21 @@ exec "$hook" "$@"
 `;
 }
 
-function hookCredentials(review: string): string {
-  return `set --
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
-  if [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
-    echo "jev-lint: no API key or Google Cloud project in the environment, skipping the ${review}" >&2
-    exit 0
-  fi
-  set -- --cloud-hook
+function hookCommands(review: string, cloud: boolean) {
+  const cli = cloud ? "./node_modules/.bin/jev-lint" : "npx -y jev-lint";
+  const setup = cloud ? `if [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
+  echo "jev-lint: no Google Cloud project set, skipping the ${review}" >&2
+  exit 0
+fi
+if [ ! -x "${cli}" ]; then
+  echo "jev-lint: install the project's dependencies to run ${cli}" >&2
+  exit 2
+fi` : `if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
+  echo "jev-lint: no API key in the environment, skipping the ${review}" >&2
+  exit 0
 fi`;
+  const run = (args: string) => `${cli} ${args} --fail-on error${cloud ? " --cloud-hook" : ""}`;
+  return { setup, run };
 }
 
 /**
@@ -618,7 +624,8 @@ fi`;
  * fi` says what is actually meant -- only a real 1 or 2 stops the
  * script -- and reads the same for the last call too, so both use it.
  */
-export function initialHook(): string {
+export function initialHook(cloud = false): string {
+  const { setup, run } = hookCommands("review", cloud);
   return `#!/bin/sh
 # jev-lint pre-commit hook, written by \`jev-lint init --pre-commit\`.
 #
@@ -628,8 +635,8 @@ export function initialHook(): string {
 # the commit only on a rule with \`severity: error\`. Skip it once with
 # \`git commit --no-verify\`. A partially staged file is judged as it is on
 # disk, since the matcher reads files, not the index.
-${hookCredentials("review")}
-npx -y jev-lint review --staged --fail-on error "$@"
+${setup}
+${run("review --staged")}
 status=$?
 # 3 is "the requests failed", which is not a verdict about this commit --
 # fall through to the next check exactly as a clean 0 does. Blocking on it
@@ -639,7 +646,7 @@ if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   exit "$status"
 fi
 
-npx -y jev-lint commits --staged --fail-on error "$@"
+${run("commits --staged")}
 status=$?
 if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   exit "$status"
@@ -657,19 +664,20 @@ fi
  * reason: a failed request is not a verdict, and blocking the push on one
  * is how a hook gets deleted rather than fixed.
  */
-export function initialPushHook(): string {
+export function initialPushHook(cloud = false): string {
+  const { setup, run } = hookCommands("commit review", cloud);
   return `#!/bin/sh
 # jev-lint pre-push hook, written by \`jev-lint init --pre-push\`.
 #
 # Judges the commits not yet on the upstream -- does each message describe
 # its diff -- prints every finding, and blocks the push only on a rule with
 # \`severity: error\`. Skip it once with \`git push --no-verify\`.
-${hookCredentials("commit review")}
 if ! git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then
   echo "jev-lint: no upstream for this branch yet, skipping the commit review" >&2
   exit 0
 fi
-npx -y jev-lint commits '@{upstream}..HEAD' --fail-on error "$@"
+${setup}
+${run("commits '@{upstream}..HEAD'")}
 status=$?
 # 3 is "the requests failed", which is not a verdict about this push.
 # Blocking on it means being unable to push while offline, which is how

@@ -346,7 +346,7 @@ function stubNpx(code: number): string {
   return dir;
 }
 
-await testAsync("config: generated hooks run with a Gemini API key or an explicit Google Cloud project", async () => {
+await testAsync("config: ordinary hooks use a Gemini key and never launch npx for a Cloud project alone", async () => {
   const dir = stubNpx(1);
   try {
     writeFileSync(join(dir, "git"), "#!/bin/sh\necho main\n", { mode: 0o755 });
@@ -360,7 +360,7 @@ await testAsync("config: generated hooks run with a Gemini API key or an explici
           PATH: `${dir}:${process.env.PATH}`, TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "",
           GEMINI_API_KEY: "", JEV_LINT_GOOGLE_CLOUD_PROJECT: "", ...provider } });
       } catch (error: unknown) { status = (error as { status: number }).status; }
-      assert.equal(status, 1);
+      assert.equal(status, provider.GEMINI_API_KEY ? 1 : 0);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
