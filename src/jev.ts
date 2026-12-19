@@ -351,9 +351,9 @@ export class Jev implements AskClient {
    * its content, and every other batch may still be answered. Taking it as
    * `auth` once stopped a run after one batch and left most of it unasked.
    */
-  static classify(status: number, body: string): JevErrorKind {
+  static classify(status: number, body: string, headers?: Headers): JevErrorKind {
     if (status === 400 && body.includes("max_tokens_exceeded")) return "too_big";
-    if (status === 403 && isHtml(body)) return "other";
+    if (status === 403 && (isHtml(body) || headers?.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html")) return "other";
     if (status === 401 || status === 402 || status === 403) return "auth";
     return "other";
   }
@@ -381,7 +381,7 @@ export class Jev implements AskClient {
   protected waitForRequest(ms: number, signal?: AbortSignal): Promise<void> { return this.control.wait(ms, signal); }
   protected reserveSlot?(signal: AbortSignal): Promise<DispatchSlot | undefined>;
   protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
-  protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
+  protected httpErrorDetail(_status: number, body: string, _kind?: JevErrorKind): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
 
   protected checkCredentials(): void {
@@ -474,12 +474,11 @@ export class Jev implements AskClient {
         text = await res.text();
       } catch (cause) {
         signal.throwIfAborted();
-        const htmlBlock = res.status === 403 && res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html";
         const timedOut = res.ok && ac.signal.aborted;
         readError = new JevError(`HTTP ${res.status}: ${timedOut ? "response body timed out" : "could not read response body"}`, {
           cause,
           status: res.status,
-          kind: timedOut || htmlBlock ? "other" : res.ok ? "transient" : Jev.classify(res.status, ""),
+          kind: res.ok && !timedOut ? "transient" : Jev.classify(res.status, "", res.headers),
         });
       } finally {
         clearTimeout(timer);
@@ -503,10 +502,10 @@ export class Jev implements AskClient {
         return parsed;
       }
 
-      const proxied = res.status === 403 && isHtml(text) ? " (an HTML page, not from the API: a proxy or firewall refused this request by its content)" : "";
-      const failure = readError ?? new JevError(`HTTP ${res.status}${proxied}: ${this.httpErrorDetail(res.status, text)}`, {
-        status: res.status,
-        kind: Jev.classify(res.status, text),
+      const kind = Jev.classify(res.status, text, res.headers);
+      const proxied = res.status === 403 && kind === "other" ? " (an HTML page, not from the API: a proxy or firewall refused this request by its content)" : "";
+      const failure = readError ?? new JevError(`HTTP ${res.status}${proxied}: ${this.httpErrorDetail(res.status, text, kind)}`, {
+        status: res.status, kind,
       });
       if (res.status === 429) {
         this.pacer.throttled();

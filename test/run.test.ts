@@ -929,6 +929,41 @@ await testAsync("run: a refusal still lets an empty instruction list retract a c
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
+await testAsync("run: a proxy block during attribution lets the next check retract an unrelated finding", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = tempRepo([
+    { message: "First", files: { "AGENTS.md": AGENTS_MD, "a.ts": "export const a = 1;" } },
+    { message: "Second", files: { "b.ts": "export const b = 2;" } },
+  ]);
+  try {
+    for (const type of ["application/json", "text/html"]) {
+      let verdicts = 0, pending = false, checks = 0;
+      const client = new Jev({ apiKey: randomUUID(),
+        beforeSend: async () => {
+          if (verdicts !== 2) return;
+          if (pending) await new Promise<void>(resolve => setImmediate(resolve));
+          pending = true;
+        },
+        fetch: async (_, init) => {
+          const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+          const attribution = isDirectiveQuestion(Object.values(questions)[0]);
+          if (!attribution) verdicts++;
+          else if (++checks === 1) return new Response(type === "text/html" ? "Request blocked" : "{}", {
+            status: 403, headers: { "content-type": type },
+          });
+          return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id =>
+            [id, { type: "noul", noul: attribution ? 0.1 : 0.9 }])) });
+        },
+      });
+      const result = await run({ cwd, client, rules: [changeRule()], paths: [], commits: { range: "HEAD" }, cachePath: null });
+      assert.equal(result.errors?.length, 1);
+      assert.match(result.errors![0].error, /attribute:.*403/);
+      assert.equal(checks, type === "text/html" ? 2 : 1, type);
+      assert.equal(result.findings.length, type === "text/html" ? 1 : 2, type);
+    }
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
 await testAsync("run: a failed attribution request leaves the finding exactly as the verdict pass left it", async () => {
   const { run } = await import("../src/run.ts");
   const dir = changeFixture();
