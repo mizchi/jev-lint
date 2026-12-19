@@ -86,18 +86,18 @@ export class Gemini extends Jev {
     if (!this.cloudProject && !this.apiKey) throw new JevError(GEMINI_KEY_SETUP, { kind: "auth" });
   }
   protected override estimateUsd(tokens: number): number { return tokens / 1_000_000 * GEMINI_USD_PER_MTOK; }
-  override async ask(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  override async ask(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     if (!Object.keys(questions).length) return { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
     this.checkCredentials();
     if (Object.keys(questions).length > 1000 || Buffer.byteLength(JSON.stringify(requestBody(this.nativeModel, state, questions)), "utf8") > 262144 - 1024) {
       throw new JevError("max_tokens_exceeded: conservative Gemini context guard", { kind: "too_big" });
     }
     try {
-      return await super.ask(state, questions);
+      return await super.ask(state, questions, untilRefused);
     } catch (err) {
       if (!(err instanceof RejectedAdcToken)) throw err;
       this.retried++;
-      return super.ask(state, questions);
+      return super.ask(state, questions, untilRefused);
     }
   }
 }

@@ -1,13 +1,12 @@
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync, rmSync, existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import type { Confirm } from "../src/cli/confirm.ts";
 import { main } from "../src/cli/main.ts";
-import { initialHook, initialPushHook } from "../src/config.ts";
 import { Gemini } from "../src/gemini.ts";
 import { Jev } from "../src/jev.ts";
 import { modelCachePath } from "../src/model.ts";
@@ -70,7 +69,7 @@ function cleanBatch() {
   return Response.json({ answers: { q0: { type: "noul", noul: 0.1 } }, usage: { total_input_tokens: 10, total_output_tokens: 0 } });
 }
 
-await testAsync("cmd-model: a project alone activates generated hooks only for the effective Cloud model", async () => {
+await testAsync("cmd-model: installed Cloud hooks run the local CLI only for the selected Cloud model", async () => {
   await project(async () => {
     stubAdc();
     const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args]);
@@ -83,7 +82,8 @@ await testAsync("cmd-model: a project alone activates generated hooks only for t
     git("commit", "-qm", "Add addition");
     writeFileSync("src/c.ts", "export function square(x: number) { return x * x; }\n");
     git("add", "src");
-    writeFileSync("npx", `#!/bin/sh\nshift 2\nexec "${process.execPath}" --experimental-strip-types hook.mjs "$@"\n`, { mode: 0o755 });
+    writeFileSync("npx", "#!/bin/sh\necho called >> npx-calls\nexit 23\n", { mode: 0o755 });
+    mkdirSync("node_modules/.bin", { recursive: true });
     writeFileSync("hook.mjs", `
       import { appendFileSync } from "node:fs";
       import { main } from "${new URL("../src/cli/main.ts", import.meta.url).href}";
@@ -93,19 +93,51 @@ await testAsync("cmd-model: a project alone activates generated hooks only for t
       };
       process.exitCode = await main(process.argv.slice(2));
     `);
-    for (const hook of [initialHook(), initialPushHook()]) {
-      const run = (model: string) => {
+    for (const hook of ["pre-commit", "pre-push"]) {
+      assert.equal((await cli(["init", `--${hook}`, "--cloud-hook", "--json"])).code, 0);
+      const run = (model: string, project = "lint-project", expected = 0) => {
         writeFileSync("sent", "");
         writeFileSync(".jev-lint.yaml", `model: ${model}\napiKeyEnv: JEV_TEST_GOOGLE_KEY\nrules: { typescript/fn-name-promises: on, git/commit-message-describes-diff: on, git/diff-follows-instructions: on }\n`);
-        writeFileSync("hook", hook);
-        execFileSync("sh", ["hook"], { stdio: "pipe", env: { ...process.env,
-          TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "", JEV_LINT_MODEL: cloudModel } });
+        const result = spawnSync("sh", [`.git/hooks/${hook}`], { encoding: "utf8", env: { ...process.env,
+          TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "",
+          JEV_LINT_GOOGLE_CLOUD_PROJECT: project, JEV_LINT_MODEL: cloudModel } });
+        assert.equal(result.status, expected, result.stderr);
         return readFileSync("sent", "utf8");
       };
+      assert.equal(run(cloudModel, ""), "");
+      assert.equal(run(cloudModel, "lint-project", 2), "");
+      const executable = "node_modules/.bin/jev-lint";
+      writeFileSync(executable, `#!/bin/sh\nexec "${process.execPath}" --experimental-strip-types hook.mjs "$@"\n`, { mode: 0o755 });
       assert.equal(run("google:gemini-decision-2"), "");
       assert.match(run(cloudModel), /^(aiplatform\.googleapis\.com\n)+$/);
+      rmSync(executable);
     }
+    assert.equal(existsSync("npx-calls"), false);
+    assert.equal((await cli(["init", "--cloud-hook", "--json"])).code, 2);
     assert.equal((await cli([...cloudArgs, "--cloud-hook", "--dry-run"])).code, 2);
+  });
+});
+
+await testAsync("cmd-model: Cloud hooks report unreadable or ambiguous settings when the model is unknown", async () => {
+  await project(async requests => {
+    stubAdc();
+    for (const cmd of [["review", "--staged"], ["commits", "@{upstream}..HEAD"]]) {
+      const args = [...cmd, "--cloud-hook"];
+      for (const bad of [`model: ${cloudModel}\nrules: [`, `model: [${cloudModel}]\n`]) {
+        writeFileSync(".jev-lint.yaml", bad);
+        const result = await cli(args);
+        assert.equal(result.code, 2);
+        assert.match(result.log, /config error/);
+        assert.equal((await cli([...args, "--model", "jev-1.14.0"])).code, 0);
+      }
+      writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\n`);
+      writeFileSync(".jev-lint.yml", "model: jev-1.14.0\n");
+      assert.equal((await cli(args)).code, 2);
+      rmSync(".jev-lint.yml");
+      assert.equal((await cli([...args, "--config", "missing.yml"])).code, 2);
+    }
+    assert.equal(existsSync("calls"), false);
+    assert.deepEqual(requests, []);
   });
 });
 

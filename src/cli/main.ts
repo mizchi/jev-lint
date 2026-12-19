@@ -55,8 +55,9 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   const log: Log = deps.log ?? ((s) => process.stderr.write(`${s}\n`));
   const out: Log = deps.out ?? ((s) => process.stdout.write(`${s}\n`));
   const client = deps.client ?? null;
-  if (opts.cloudHook && command !== "review" && command !== "commits") {
-    log("--cloud-hook requires review or commits");
+  const installingHook = command === "init" && (opts.preCommit || opts.prePush);
+  if (opts.cloudHook && !installingHook && command !== "review" && command !== "commits") {
+    log("--cloud-hook requires init --pre-commit, init --pre-push, review or commits");
     return 2;
   }
   if (opts.deprecatedAt) log("warning: --at is deprecated; use --threshold");

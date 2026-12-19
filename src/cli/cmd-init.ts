@@ -133,7 +133,8 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
   try {
     if (writeBody) {
       mkdirSync(bodyDir, { recursive: true });
-      writeFileSync(body, which === "pre-commit" ? initialHook() : initialPushHook(), { mode: 0o755 });
+      const generate = which === "pre-commit" ? initialHook : initialPushHook;
+      writeFileSync(body, generate(opts.cloudHook), { mode: 0o755 });
     }
     if (writeShim) {
       mkdirSync(hooksDir, { recursive: true });
@@ -167,6 +168,12 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
   out("silently when it is not there -- a clone that has the shim before it");
   out("has the body can still commit.");
   out("");
+  if (!writeBody) return 0;
+  if (opts.cloudHook) {
+    out("The hook uses ./node_modules/.bin/jev-lint when JEV_LINT_GOOGLE_CLOUD_PROJECT");
+    out("is set and a Google Cloud model is selected.");
+    return 0;
+  }
   if (which === "pre-commit") {
     out("It reviews the staged diff and judges it against AGENTS.md (CLAUDE.md fallback)");
     out("on every commit, prints what it finds, and blocks only on a rule with");

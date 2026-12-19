@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
 import { CLOUD_ACCESS_TOKEN_ENV, isCloudModel } from "../google-cloud.ts";
-import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
+import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type LoadedConfig, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec, type ModelSpec } from "../model.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
@@ -48,7 +48,11 @@ export interface Context {
 }
 
 export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false }: { migrate?: boolean; precommit?: boolean } = {}): Context | null | undefined {
-  const skipCloudHook = (config?: Config) => opts.cloudHook && !isCloudModel(resolveModelSelection(opts.model, config).model);
+  const skipCloudHook = (loaded?: LoadedConfig) => {
+    if (!opts.cloudHook) return false;
+    const { model } = resolveModelSelection(opts.model, loaded?.config);
+    return model ? !isCloudModel(model) : loaded?.errors.length === 0;
+  };
   // Parsed defaults cannot reveal which flags were passed. Both the config
   // and the cache environment override must preserve explicit CLI choices.
   const explicit = new Set(rest.filter((a) => a.startsWith("-")));
@@ -71,8 +75,9 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
     log(`config not found: ${opts.config}`);
     return null;
   }
-  const { config, errors: configErrors, warnings: configWarnings } = loadConfig(configPath);
-  if (skipCloudHook(config)) return undefined;
+  const loaded = loadConfig(configPath);
+  if (skipCloudHook(loaded)) return undefined;
+  const { config, errors: configErrors, warnings: configWarnings } = loaded;
   // Loudly, and fatally. A config with a typo in it is a configuration that
   // does something other than what it says, which is worse than no config.
   for (const e of configErrors) log(`config error: ${e}`);
