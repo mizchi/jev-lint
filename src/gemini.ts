@@ -31,6 +31,7 @@ class RejectedAdcToken extends JevError {}
 
 export class Gemini extends Jev {
   readonly nativeModel: GeminiModel;
+  private readonly endpoint: string;
   private readonly cloudProject?: string;
   constructor({ model = DEFAULT_GEMINI_MODEL, cloudProject: project, apiKey, fetch: transport = globalThis.fetch, ...options }: GeminiOptions = {}) {
     if (!isGeminiModel(model)) throw new JevError("unknown Google decisions model");
@@ -73,8 +74,10 @@ export class Gemini extends Jev {
     if (authorize) this.beforeRequest = async signal =>
       send(await authorize(AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)])));
     this.nativeModel = model;
+    this.endpoint = endpoint;
     this.cloudProject = project;
   }
+  override get endpointIdentity(): string { return this.endpoint; }
   override get usd(): number { return this.estimateUsd(this.inputTokens); }
   protected override httpErrorDetail(status: number, body: string): string {
     if (this.cloudProject && (status === 401 || status === 403)) {
@@ -96,6 +99,7 @@ export class Gemini extends Jev {
       return await super.ask(state, questions, untilRefused);
     } catch (err) {
       if (!(err instanceof RejectedAdcToken)) throw err;
+      untilRefused?.throwIfAborted();
       this.retried++;
       return super.ask(state, questions, untilRefused);
     }

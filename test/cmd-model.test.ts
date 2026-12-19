@@ -164,6 +164,22 @@ await testAsync("cmd-model: an unrelated Cloud hook skips configuration errors a
   });
 });
 
+await testAsync("cmd-model: Gemini reports the endpoint that actually received each request", async () => {
+  await project(async () => {
+    stubAdc();
+    for (const options of [{ apiKey: randomUUID() }, { cloudProject: "lint-project" }]) {
+      let destination = "";
+      const client = new Gemini({ model: "gemini-decision-2", ...options,
+        fetch: async url => { destination = String(url); return cleanBatch(); },
+      });
+      client.baseUrl = "https://example.invalid";
+      await client.ask({}, { q: { type: "noul", instructions: {}, criteria: { true: "yes", false: "no" } } });
+      assert.notEqual(destination, client.baseUrl);
+      assert.equal(client.endpointIdentity, destination);
+    }
+  });
+});
+
 await testAsync("cmd-model: Google Cloud uses local ADC only on cache misses and isolates each project", async () => {
   await project(async () => {
     const token = stubAdc();
