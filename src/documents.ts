@@ -33,7 +33,7 @@ const candidate = (comparison: DocumentInput["comparisons"][number], judgment: D
 export const DOCUMENT_LEDGER_NAMESPACE = "jev-lint-documents-judgments-1";
 export const DEFAULT_DOCUMENT_LEDGER = ".jev-lint/judgments";
 export interface DocumentLedgerValue { judgment: RelationJudgment; comparisonId: string; target: string; model?: string }
-export type DocumentLedger = Ledger<DocumentLedgerValue>;
+export type DocumentLedger = Ledger<DocumentLedgerValue> & { readonly replayModel?: string | null };
 const readLedgerValue = (raw: unknown): DocumentLedgerValue | null => {
   if (!raw || typeof raw !== "object") return null;
   const v = raw as Partial<DocumentLedgerValue>;
@@ -45,7 +45,7 @@ function documentNamespace(model?: string | null): string {
   return isCloudModel(model) ? "jev-lint-google-cloud-documents-judgments-1" : DOCUMENT_LEDGER_NAMESPACE;
 }
 export function loadDocumentLedger(dir: string = DEFAULT_DOCUMENT_LEDGER, model?: string | null): DocumentLedger {
-  return Ledger.load(dir, documentNamespace(model), readLedgerValue);
+  return Object.assign(Ledger.load(dir, documentNamespace(model), readLedgerValue), { replayModel: model });
 }
 
 /**
@@ -106,7 +106,7 @@ export async function scanDocuments(raw: DocumentInput, { client, clientOptions,
 export function replayDocuments(raw: DocumentInput, ledger: DocumentLedger, { model, question: rawQuestion = DOCUMENT_QUESTION }: { model?: string | null; question?: ChoiceQuestion } = {}): DocumentReport {
   const input = structuredClone(raw); validateDocumentInput(input);
   const question = prepareQuestion(rawQuestion), questionDigest = relationDigest({ q0000: question });
-  const asked = model ?? process.env.JEV_LINT_MODEL ?? DEFAULT_MODEL;
+  const asked = model ?? ledger.replayModel ?? process.env.JEV_LINT_MODEL ?? DEFAULT_MODEL;
   const errors: DocumentReport["errors"] = [];
   const candidates = input.comparisons.map((comparison) => {
     const recorded = ledger.get(documentJudgmentKey(comparison, questionDigest, asked));

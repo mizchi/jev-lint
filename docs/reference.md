@@ -1515,7 +1515,9 @@ line sorted by key.
 
 Google Cloud document judgments use a separate namespace in the same
 directory so older CLIs leave them intact during compaction. In the
-library, use `loadDocumentLedger(dir, client.model)` for scans and replay.
+library, `loadDocumentLedger(dir, client.model)` selects the project's
+model for `replayDocuments(input, ledger)`. Pass `{ model }` as the third
+argument to replay a different project's answers from the same ledger.
 
 `jev-lint ledger compact` folds a ledger's files into one. With
 `--document-manifest`, it prunes obsolete answers for the selected model

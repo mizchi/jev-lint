@@ -142,6 +142,8 @@ await testAsync("cmd-ledger: pruning one Cloud project preserves offline replay 
       assert.equal(JSON.parse(plan.out).dropped, 0);
       assert.equal((await cli(args)).code, 0);
       const ledger = loadDocumentLedger(dir, a);
+      assert.equal(replayDocuments(input, ledger).candidates[0].judgment?.choice, "supports");
+      assert.equal(replayDocuments(input, loadDocumentLedger(dir, b)).candidates[0].judgment?.choice, "contradicts");
       assert.equal(replayDocuments(input, ledger, { model: a }).candidates[0].judgment?.choice, "supports");
       assert.equal(replayDocuments(input, ledger, { model: b }).candidates[0].judgment?.choice, "contradicts");
       writeFileSync(join(cwd, "b.md"), "New requirement.");
