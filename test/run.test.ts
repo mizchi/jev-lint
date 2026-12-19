@@ -10,7 +10,10 @@ import { evalCorpus } from "../src/evals.ts";
 import { undeclared } from "../src/rules.ts";
 import { SHIPPED_CUSTOM_LANGUAGES } from "../src/types.ts";
 import { decide, blocks, gate } from "../src/gate.ts";
-import { JevError } from "../src/jev.ts";
+import { Jev, JevError } from "../src/jev.ts";
+import { Gemini } from "../src/gemini.ts";
+import { Clef } from "../src/clef.ts";
+import { OpenRouter } from "../src/openrouter.ts";
 import { buildQuestion } from "../src/questions.ts";
 import { formatGithub, formatJson, formatPretty } from "../src/report.ts";
 import { normalizeRule, loadRules } from "../src/rules.ts";
@@ -18,7 +21,7 @@ import { emitRuleFile, ruleLanguages } from "../src/scan.ts";
 import { explain } from "../src/schedule.ts";
 import { splitBlocks, textSubjects, MAX_BLOCK_CHARS } from "../src/text.ts";
 import { LANGUAGE_DIRS } from "../src/types.ts";
-import type { Rule, RunResult } from "../src/types.ts";
+import type { Question, Rule, RunResult } from "../src/types.ts";
 import { scoreRule, noulRule, tempRepo, commitRule, changeRule, subjectOf, fakeClient } from "./builders.ts";
 import { test, testAsync } from "./harness.ts";
 
@@ -113,6 +116,36 @@ await testAsync("run: selecting Gemini in the library uses Google, its calibrati
   } finally {
     globalThis.fetch = transport;
     rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+await testAsync("run: Google Cloud uses Decision 2 through ADC and rejects explicit API keys", async () => {
+  const { run } = await import("../src/run.ts");
+  const { rules } = loadRules(["rules/typescript/comment-describes-declaration/rule.yml"]);
+  const cwd = mkdtempSync(join(tmpdir(), "jev-run-cloud-")), transport = globalThis.fetch;
+  const original = process.env;
+  try {
+    const token = randomUUID();
+    process.env = { ...original, PATH: `${cwd}:${original.PATH}`, JEV_LINT_GOOGLE_CLOUD_PROJECT: "library-test", JEV_TEST_ADC: token };
+    writeFileSync(join(cwd, "gcloud"), '#!/bin/sh\necho "$JEV_TEST_ADC"\n', { mode: 0o755 });
+    writeFileSync(join(cwd, "a.ts"), "/** Returns zero. */\nexport function zero() { return 1; }\n");
+    let sent = 0;
+    globalThis.fetch = async (url, init) => {
+      sent++;
+      if (!String(url).startsWith("https://aiplatform.googleapis.com/") || new Headers(init?.headers).get("authorization") !== `Bearer ${token}`) {
+        return new Response(null, { status: 403 });
+      }
+      return Response.json({ answers: { q0: { type: "noul", noul: 0.4 } }, usage: { total_input_tokens: 100, total_output_tokens: 0 } });
+    };
+    const options = { cwd, rules, paths: ["a.ts"], model: "google-cloud:gemini-decision-2", cachePath: join(cwd, "cache") };
+    await assert.rejects(run({ ...options, apiKey: randomUUID() }), /api.key/i);
+    const result = await run(options);
+    assert.equal(result.stats.missing, 0);
+    assert.equal(result.findings.length, 0);
+    assert.equal((await run(options)).cachedCount, 1);
+    assert.equal(sent, 1);
+  } finally {
+    process.env = original; globalThis.fetch = transport; rmSync(cwd, { recursive: true, force: true });
   }
 });
 
@@ -445,6 +478,77 @@ await testAsync("run: commits mode judges a range with the commit rules only, an
   }
 });
 
+await testAsync("run: a split refusal keeps completed findings and caches only those verdicts", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = mkdtempSync(join(tmpdir(), "jev-split-"));
+  try {
+    writeFileSync(join(cwd, "queries.sql"), "-- name: First :one\nSELECT 1;\n-- name: Second :one\nSELECT 2;\n");
+    let requests = 0;
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const names = Object.keys(JSON.parse(String(init?.body)).questions);
+      if (names.length > 1) return new Response("max_tokens_exceeded", { status: 400 });
+      if (++requests > 1) return new Response(null, { status: 401 });
+      return Response.json({ answers: { [names[0]]: { type: "noul", noul: 0.9 } } });
+    } });
+    const options = { cwd, rules: [blockRule()], paths: ["queries.sql"], cachePath: join(cwd, "cache"), client };
+    const result = await run(options);
+    assert.equal(client.spent.splits, 1);
+    assert.equal(result.findings.length, 1);
+    assert.equal(result.stats.missing, 1);
+    assert.equal(result.errors?.length, 1);
+    assert.match(result.errors![0].error, /401/);
+    const next = await run(options);
+    assert.equal(next.cachedCount, 1);
+    assert.equal(next.findings.length, 1);
+    assert.equal(next.stats.missing, 1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+await testAsync("run: a split refusal counts unusable and unanswered verdicts together", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = mkdtempSync(join(tmpdir(), "jev-missing-"));
+  try {
+    writeFileSync(join(cwd, "queries.sql"), ["First", "Second", "Third"].map((name, i) => `-- name: ${name} :one\nSELECT ${i};\n`).join(""));
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const ids = Object.keys(JSON.parse(String(init?.body)).questions);
+      if (ids.length === 3) return new Response("max_tokens_exceeded", { status: 400 });
+      if (ids.length === 1) return new Response(null, { status: 401 });
+      return Response.json({ answers: { [ids[0]]: null, [ids[1]]: { type: "noul", noul: 0.9 } } });
+    } });
+    const result = await run({ cwd, rules: [blockRule()], paths: ["queries.sql"], cachePath: null, client });
+    assert.equal(result.findings.length, 1);
+    assert.equal(result.stats.missing, 2);
+    assert.equal(result.errors?.[0].subjects, 2);
+    assert.match(result.errors![0].error, /401/);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+await testAsync("run: a refusal stops a second batch waiting for permission but not a later run", async () => {
+  const { run } = await import("../src/run.ts");
+  const rule = scoreRule({ id: "r", rule: { kind: "function_declaration" } });
+  for (const Provider of [Jev, Gemini, OpenRouter, Clef]) {
+    let sends = 0, waiting = false;
+    const controller = new AbortController();
+    const client = new Provider({
+      apiKey: randomUUID(), accountId: "test", requestIntervalMs: 0, signal: controller.signal, budget: { maxRequests: 2 },
+      beforeSend: async ({ request }) => {
+        if (request === 2 && !waiting) { waiting = true; await new Promise<void>(() => {}); }
+      },
+      fetch: async () => { sends++; return new Response(null, { status: 401 }); },
+    });
+    const options = { rules: [rule], paths: ["rules/typescript/fn-name-promises/fixtures"], cachePath: null, client };
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    const result = await run({ ...options, concurrency: 2 }).finally(() => clearTimeout(timeout));
+    assert.ok(waiting);
+    assert.ok(!controller.signal.aborted, `${Provider.name} waited for external cancellation`);
+    assert.equal(sends, 1, Provider.name);
+    assert.equal(result.errors?.length, 1);
+    assert.equal(result.stats.missing, result.subjects.length);
+    await run({ ...options, concurrency: 1 });
+    assert.equal(sends, 2, "the same client can be used for a new run");
+  }
+});
+
 await testAsync("run: an auth error stops the run instead of failing every batch and every pass", async () => {
   // A key that does not work on the first batch does not work on the other
   // twenty-two, or on the next two passes. Sending them anyway is 69 failed
@@ -741,6 +845,123 @@ await testAsync("run: a change finding no directive accounts for is retracted, n
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+for (const phase of ["attribute", "explain"]) {
+  await testAsync(`run: a split ${phase} refusal reports the cause once and preserves completed results`, async () => {
+    const { run } = await import("../src/run.ts");
+    const cwd = changeFixture();
+    try {
+      const rules = ["first", "second"].map(id => phase === "attribute" ? changeRule({ id })
+        : commitRule({ id, explain: { a: "Unsupported", b: "Overstated" } }));
+      let pages = 0;
+      const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+        const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+        const ids = Object.keys(questions), first = questions[ids[0]];
+        if (first.type !== "choice" && !isDirectiveQuestion(first)) {
+          return Response.json({ answers: Object.fromEntries(ids.map(id => [id, { type: "noul", noul: 0.9 }])) });
+        }
+        if (ids.length > (phase === "attribute" ? 2 : 1)) return new Response("max_tokens_exceeded", { status: 400 });
+        if (++pages > 1) return new Response(null, { status: 401 });
+        const answer = phase === "attribute" ? { type: "noul", noul: 0.1 } : { type: "choice", choice: "a", confidence: 1 };
+        return Response.json({ answers: Object.fromEntries(ids.map(id => [id, answer])) });
+      } });
+      const result = await run({ cwd, client, rules, paths: [], commits: { range: "HEAD" }, explain: true, cachePath: null });
+      assert.equal(pages, 2);
+      assert.equal(result.findings.length, phase === "attribute" ? 1 : 2);
+      if (phase === "explain") assert.equal(result.findings.filter(f => f.explanation?.choice === "a").length, 1);
+      assert.equal(result.errors?.length, 1);
+      assert.match(result.errors![0].error, new RegExp(phase + ":.*401"));
+    } finally { rmSync(cwd, { recursive: true, force: true }); }
+  });
+}
+
+await testAsync("run: concurrent explanation refusals report one cause and keep unrelated errors", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = mkdtempSync(join(tmpdir(), "jev-explain-"));
+  try {
+    for (let i = 0; i < 3; i++) writeFileSync(join(cwd, i + ".sql"), `-- name: Query :one\nSELECT ${i};\n`);
+    let explanations = 0;
+    const client = new Jev({ apiKey: randomUUID(), retries: 0, fetch: async (_, init) => {
+      const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+      if (Object.values(questions)[0].type === "choice") return new Response(null, { status: ++explanations === 1 ? 503 : 401 });
+      return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "noul", noul: 0.9 }])) });
+    } });
+    const rule = blockRule({ explain: { a: "Unsupported", b: "Overstated" } });
+    const result = await run({ cwd, client, rules: [rule], paths: ["."], group: "file", explain: true, cachePath: null });
+    assert.equal(result.findings.length, 3);
+    assert.equal(result.errors?.filter(e => /503/.test(e.error)).length, 1);
+    assert.equal(result.errors?.filter(e => /401/.test(e.error)).length, 1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+await testAsync("run: a refused explanation cannot turn an unsupported change into a violation", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = changeFixture();
+  try {
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+      if (Object.values(questions).some(q => q.type === "choice")) return new Response(null, { status: 401 });
+      const answers = Object.fromEntries(Object.entries(questions).map(([id, q]) =>
+        [id, { type: "noul", noul: isDirectiveQuestion(q) ? 0.1 : 0.9 }]));
+      return Response.json({ answers });
+    } });
+    const rules = [changeRule(), commitRule({ explain: { a: "Unsupported", b: "Overstated" } })];
+    const result = await run({ cwd, client, rules, paths: [], commits: { range: "HEAD" }, explain: true, cachePath: null });
+    assert.ok(result.errors?.some(e => /explain:.*401/.test(e.error)));
+    assert.deepEqual(result.findings.map(f => f.rule), [rules[1].id]);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+await testAsync("run: a refusal still lets an empty instruction list retract a change finding", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = tempRepo([{ message: "Add a module", files: { "AGENTS.md": "# Rules\n", "a.ts": "export const a = 1;\n" } }]);
+  try {
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+      if (Object.values(questions).some(q => "message" in q.instructions)) return new Response(null, { status: 401 });
+      return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "noul", noul: 0.9 }])) });
+    } });
+    const result = await run({ cwd, client, rules: [changeRule(), commitRule()], paths: [], commits: { range: "HEAD" }, cachePath: null, concurrency: 2 });
+    assert.equal(result.stats.missing, 1);
+    assert.equal(result.stats.reported, 0);
+    assert.equal(result.errors?.length, 1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+await testAsync("run: a proxy block during attribution lets the next check retract an unrelated finding", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = tempRepo([
+    { message: "First", files: { "AGENTS.md": AGENTS_MD, "a.ts": "export const a = 1;" } },
+    { message: "Second", files: { "b.ts": "export const b = 2;" } },
+  ]);
+  try {
+    for (const type of ["application/json", "text/html"]) {
+      let verdicts = 0, pending = false, checks = 0;
+      const client = new Jev({ apiKey: randomUUID(),
+        beforeSend: async () => {
+          if (verdicts !== 2) return;
+          if (pending) await new Promise<void>(resolve => setImmediate(resolve));
+          pending = true;
+        },
+        fetch: async (_, init) => {
+          const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+          const attribution = isDirectiveQuestion(Object.values(questions)[0]);
+          if (!attribution) verdicts++;
+          else if (++checks === 1) return new Response(type === "text/html" ? "Request blocked" : "{}", {
+            status: 403, headers: { "content-type": type },
+          });
+          return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id =>
+            [id, { type: "noul", noul: attribution ? 0.1 : 0.9 }])) });
+        },
+      });
+      const result = await run({ cwd, client, rules: [changeRule()], paths: [], commits: { range: "HEAD" }, cachePath: null });
+      assert.equal(result.errors?.length, 1);
+      assert.match(result.errors![0].error, /attribute:.*403/);
+      assert.equal(checks, type === "text/html" ? 2 : 1, type);
+      assert.equal(result.findings.length, type === "text/html" ? 1 : 2, type);
+    }
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
 await testAsync("run: a failed attribution request leaves the finding exactly as the verdict pass left it", async () => {

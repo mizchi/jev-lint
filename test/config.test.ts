@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, linkSync, mkdtempSync, readFileSync, statSync, writeFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyConfig, findConfig, hookShim, initialConfig, initialHook, initialPushHook, loadConfig, precommitRules } from "../src/config.ts";
@@ -345,18 +346,21 @@ function stubNpx(code: number): string {
   return dir;
 }
 
-await testAsync("config: generated hooks run with only the Gemini API key", async () => {
+await testAsync("config: ordinary hooks use a Gemini key and never launch npx for a Cloud project alone", async () => {
   const dir = stubNpx(1);
   try {
     writeFileSync(join(dir, "git"), "#!/bin/sh\necho main\n", { mode: 0o755 });
-    for (const body of [initialHook(), initialPushHook()]) {
+    for (const body of [initialHook(), initialPushHook()]) for (const provider of [
+      { GEMINI_API_KEY: randomUUID() }, { JEV_LINT_GOOGLE_CLOUD_PROJECT: "lint-project" },
+    ]) {
       const script = join(dir, "hook"); writeFileSync(script, body);
       let status = 0;
       try {
         execFileSync("sh", [script], { cwd: dir, stdio: "pipe", env: { ...process.env,
-          PATH: `${dir}:${process.env.PATH}`, TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "fixture" } });
+          PATH: `${dir}:${process.env.PATH}`, TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "",
+          GEMINI_API_KEY: "", JEV_LINT_GOOGLE_CLOUD_PROJECT: "", ...provider } });
       } catch (error: unknown) { status = (error as { status: number }).status; }
-      assert.equal(status, 1);
+      assert.equal(status, provider.GEMINI_API_KEY ? 1 : 0);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -394,13 +398,13 @@ function stubNpxSequence(codes: number[]): string {
   return dir;
 }
 
-await testAsync("config: the shim is four lines that find the tracked body and exit 0 quietly when there is none", async () => {
+await testAsync("config: the shim locates the tracked body and leaves the review commands there", async () => {
   const shim = hookShim();
   assert.ok(shim.startsWith("#!/bin/sh\n"));
   assert.match(shim, /\.jev-lint\/hooks/);
   assert.match(shim, /exec "\$hook"/);
   assert.match(shim, /\[ -x "\$hook" \] \|\| exit 0/, "a body deleted after the shim was installed must not break committing");
-  assert.ok(!/review --staged|jev-lint commits/.test(shim), "the shim holds no policy of its own");
+  assert.ok(!/review --staged|jev-lint commits/.test(shim));
   const dir = mkdtempSync(join(tmpdir(), "jev-lint-shim-"));
   try {
     writeFileSync(join(dir, "pre-commit"), shim);
@@ -524,7 +528,7 @@ await testAsync("config: init --pre-commit writes the body into the repository a
     assert.ok(statSync(bodyPath).mode & 0o111, "and it is executable");
     assert.equal(readFileSync(bodyPath, "utf8"), initialHook());
     assert.equal(readFileSync(shimPath, "utf8"), hookShim());
-    assert.ok(!/review --staged/.test(readFileSync(shimPath, "utf8")), "the shim holds no policy of its own");
+    assert.ok(!/review --staged/.test(readFileSync(shimPath, "utf8")));
     assert.match(fresh.out, /wrote .*\.jev-lint\/hooks\/pre-commit/);
 
     // Construct: the body already exists. Without --force, refused and left
@@ -569,6 +573,94 @@ await testAsync("config: init --pre-commit fixes a fresh clone -- the body arriv
   }
 });
 
+for (const shared of ["hooksPath", "linked worktree"]) {
+  await testAsync(`config: shared ${shared} keeps Cloud consent local to the checkout and hook`, async () => {
+    const here = process.cwd(), dir = realpathSync(mkdtempSync(join(tmpdir(), "jev-shared hooks-")));
+    const first = join(dir, "first"), second = join(dir, "second");
+    const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], {
+      cwd, stdio: "pipe", env: { ...process.env, JEV_LINT_GOOGLE_CLOUD_PROJECT: "lint-project" },
+    });
+    try {
+      git(dir, "init", "-q", "-b", "main", first);
+      git(first, "commit", "-qm", "Initial", "--allow-empty");
+      git(first, "branch", "base");
+      if (shared === "hooksPath") {
+        git(dir, "clone", "-q", first, second);
+        for (const cwd of [first, second]) git(cwd, "config", "core.hooksPath", join(dir, "shared hooks"));
+      } else {
+        git(first, "worktree", "add", "-q", "-b", "sibling", second);
+        git(second, "branch", "--set-upstream-to=base");
+      }
+      git(first, "branch", "--set-upstream-to=base");
+      for (const cwd of [first, second]) {
+        mkdirSync(join(cwd, "node_modules/.bin"), { recursive: true });
+        writeFileSync(join(cwd, "node_modules/.bin/jev-lint"), "#!/bin/sh\ntouch invoked\n", { mode: 0o755 });
+        mkdirSync(join(cwd, ".jev-lint/hooks"), { recursive: true });
+        writeFileSync(join(cwd, ".jev-lint/hooks/pre-commit"), initialHook(true), { mode: 0o755 });
+        writeFileSync(join(cwd, ".jev-lint/hooks/pre-push"), initialPushHook(true), { mode: 0o755 });
+      }
+      const install = async (cwd: string, hook: string, ...flags: string[]) => {
+        process.chdir(cwd);
+        const res = await runInit(["init", "--" + hook, ...flags]);
+        assert.equal(res.code, 0, res.log);
+      };
+      const ran = (cwd: string, hook: string) => {
+        const marker = join(cwd, "invoked");
+        rmSync(marker, { force: true });
+        git(cwd, "hook", "run", hook);
+        return existsSync(marker);
+      };
+      await install(first, "pre-commit", "--cloud-hook");
+      assert.ok(ran(first, "pre-commit"));
+      const path = (name: string) => git(first, "rev-parse", "--git-path", name).toString().trimEnd();
+      writeFileSync(path("jev-lint-cloud-pre-commit"), "");
+      rmSync(join(path("hooks"), "pre-commit"));
+      await install(first, "pre-commit", "--cloud-hook");
+      assert.ok(ran(first, "pre-commit"), "reinstalling the shim must refresh a legacy grant");
+      assert.equal(ran(second, "pre-commit"), false, "a tracked hook alone must not grant consent");
+      await install(second, "pre-push", "--cloud-hook");
+      assert.ok(ran(second, "pre-push"));
+      assert.equal(ran(second, "pre-commit"), false);
+      assert.equal(ran(first, "pre-push"), false);
+      await install(second, "pre-commit", "--cloud-hook");
+      assert.ok(ran(second, "pre-commit"));
+      await install(first, "pre-commit", "--force");
+      assert.ok(ran(second, "pre-commit"), "refreshing a sibling must not disable this checkout");
+      writeFileSync(join(first, ".jev-lint/hooks/pre-commit"), initialHook(true));
+      assert.equal(ran(first, "pre-commit"), false);
+    } finally {
+      process.chdir(here);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+await testAsync("config: a fresh clone only activates a tracked hook in the requested mode", async () => {
+  const here = process.cwd(), dir = mkdtempSync(join(tmpdir(), "jev-hook-mode-"));
+  try {
+    process.chdir(dir);
+    execFileSync("git", ["init", "-q"]);
+    mkdirSync(".jev-lint/hooks", { recursive: true });
+    for (const hook of ["pre-commit", "pre-push"]) {
+      const generate = hook === "pre-commit" ? initialHook : initialPushHook;
+      const body = join(".jev-lint", "hooks", hook), shim = join(".git", "hooks", hook);
+      for (const cloud of [false, true]) {
+        const install = (useCloud: boolean) => runInit(["init", "--" + hook, ...(useCloud ? ["--cloud-hook"] : [])]);
+        const tracked = generate(cloud);
+        writeFileSync(body, tracked, { mode: 0o755 });
+        const mismatch = await install(!cloud);
+        assert.equal(mismatch.code, 2);
+        assert.match(mismatch.log, /--cloud-hook/);
+        assert.equal(existsSync(shim), false);
+        assert.equal(readFileSync(body, "utf8"), tracked);
+        assert.equal((await install(cloud)).code, 0);
+        assert.ok(existsSync(shim));
+        rmSync(shim);
+      }
+    }
+  } finally { process.chdir(here); rmSync(dir, { recursive: true, force: true }); }
+});
+
 await testAsync("config: a clone with the shim but not yet the body can still commit; init fixes that too", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "jev-lint-noshim-")));
   const here = process.cwd();
@@ -591,6 +683,55 @@ await testAsync("config: a clone with the shim but not yet the body can still co
   }
 });
 
+await testAsync("config: a forced refresh leaves readers of the previous shim intact", async () => {
+  const here = process.cwd(), dir = mkdtempSync(join(tmpdir(), "jev-hook-refresh-"));
+  try {
+    process.chdir(dir);
+    execFileSync("git", ["init", "-q"]);
+    const shim = ".git/hooks/pre-commit";
+    const previous = hookShim().replace(/grant=.*?(?=exec "\$hook")/s, "");
+    writeFileSync(shim, previous, { mode: 0o755 });
+    linkSync(shim, "previous");
+    const result = await runInit(["init", "--pre-commit", "--force"]);
+    assert.equal(result.code, 0, result.log);
+    assert.equal(readFileSync("previous", "utf8"), previous);
+    assert.equal(readFileSync(shim, "utf8"), hookShim());
+    assert.ok(statSync(shim).mode & 0o111);
+  } finally { process.chdir(here); rmSync(dir, { recursive: true, force: true }); }
+});
+
+await testAsync("config: a custom hook propagates findings only while the Cloud hook is authorized", async () => {
+  const here = process.cwd(), dir = mkdtempSync(join(tmpdir(), "jev custom hook "));
+  try {
+    process.chdir(dir);
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], { stdio: "pipe" });
+    git("init", "-q");
+    git("commit", "--allow-empty", "-qm", "Initial");
+    git("branch", "base");
+    git("branch", "--set-upstream-to=base");
+    mkdirSync("node_modules/.bin", { recursive: true });
+    writeFileSync("node_modules/.bin/jev-lint", '#!/bin/sh\n[ "$JEV_LINT_API_KEY_HOOK" = 1 ] && exit 2\nexit 1\n', { mode: 0o755 });
+    for (const hook of ["pre-commit", "pre-push"]) {
+      const path = `.git/hooks/${hook}`;
+      writeFileSync(path, "#!/bin/sh\ntrue\n", { mode: 0o755 });
+      const result = await runInit(["init", "--" + hook, "--cloud-hook"]);
+      assert.equal(result.code, 0, result.log);
+      const command = result.out.split("\n").find(line => line.includes("/.jev-lint/hooks/") && line.startsWith("  "));
+      assert.ok(command);
+      const run = () => spawnSync("sh", ["-c", command], {
+        env: { ...process.env, JEV_LINT_GOOGLE_CLOUD_PROJECT: "lint-project", JEV_LINT_API_KEY_HOOK: "1" },
+      }).status;
+      assert.equal(run(), 1);
+      const body = `.jev-lint/hooks/${hook}`, original = readFileSync(body);
+      writeFileSync(body, "#!/bin/sh\nexit 2\n");
+      assert.equal(run(), 0);
+      writeFileSync(body, original);
+      assert.equal((await runInit(["init", "--" + hook, "--force"])).code, 0);
+      assert.equal(run(), 0);
+    }
+  } finally { process.chdir(here); rmSync(dir, { recursive: true, force: true }); }
+});
+
 await testAsync("config: init --pre-commit leaves a foreign hook alone and prints the one line to add", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "jev-lint-foreign-")));
   const here = process.cwd();
@@ -606,12 +747,6 @@ await testAsync("config: init --pre-commit leaves a foreign hook alone and print
     assert.match(run.out, /already exists and was left alone; add this line to it/);
     assert.match(run.out, /\.jev-lint\/hooks\/pre-commit/);
 
-    // --force does not reach it either. The flag's subject is the body --
-    // this tool's own file, which someone may have hand-edited -- and
-    // git's hooks directory is shared. Someone running `--force` to
-    // refresh their body has not consented to losing husky's hook, and a
-    // flag whose name is about one file must not quietly act on another.
-    // Taking the shim over is a deletion they do themselves.
     const forced = await runInit(["init", "--pre-commit", "--force"]);
     assert.equal(forced.code, 0, forced.log);
     assert.equal(readFileSync(shimPath, "utf8"), "#!/bin/sh\nexec husky-run pre-commit\n", "still theirs");

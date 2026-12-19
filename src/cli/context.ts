@@ -8,7 +8,8 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
-import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
+import { CLOUD_ACCESS_TOKEN_ENV, isCloudModel } from "../google-cloud.ts";
+import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type LoadedConfig, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec, type ModelSpec } from "../model.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
@@ -21,13 +22,12 @@ import { describeMigration, legacyCacheDir, legacyCacheFileFor, migrateLegacyFil
  * and a legacy file found where the ledger now lives is converted and removed.
  * A dry run reports what it would migrate and writes nothing.
  */
-function migrateCacheSetting(path: string, dryRun: boolean, log: Log, announce = true): string {
+function migrateCacheSetting(path: string, dryRun: boolean, log: Log): string {
   const asDir = legacyCacheDir(path);
   const dir = asDir ?? path;
   if (asDir) log(`cache: ${path} names a 0.9 single-file cache; since 0.10 the cache is a ledger directory, so ${dir} is used. Point \`cache:\` at the directory`);
   const legacy = asDir ? path : legacyCacheFileFor(dir);
-  // `ledger migrate` owns its sources and destinations; it gets no automatic migration first.
-  if (announce && existsSync(legacy)) {
+  if (existsSync(legacy)) {
     try {
       const result = migrateLegacyFile(legacy, { to: dir, dryRun });
       log(dryRun && result.kind === "cache" ? `would ${describeMigration(result).replace(/^migrated/, "migrate")}` : describeMigration(result));
@@ -46,8 +46,29 @@ export interface Context {
   cachePath: string | null;
 }
 
-/** Null when the configuration is unusable, after saying why; `main` then exits 2. */
-export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false }: { migrate?: boolean; precommit?: boolean } = {}): Context | null {
+type HookMode = "marked" | "ambiguous" | "cloud" | null;
+
+export function gitHookMode(opts: Options): HookMode {
+  if (process.env.JEV_LINT_API_KEY_HOOK === "1") return "marked";
+  if (opts.cloudHook) return "cloud";
+  if (opts.model !== null) return null;
+  return process.env.GIT_PREFIX === undefined ? null : "ambiguous";
+}
+
+export function skipHookForModel(mode: HookMode, opts: Options): boolean {
+  if (mode === null) return false;
+  return isCloudModel(opts.model) ? mode !== "cloud" : opts.cloudHook;
+}
+
+export function resolveContext(opts: Options, rest: string[], log: Log, { ledgerMigration = false, precommit = false, hook = null }: {
+  ledgerMigration?: boolean; precommit?: boolean; hook?: HookMode;
+} = {}): Context | null | undefined {
+  const skipCloudHook = (loaded?: LoadedConfig) => {
+    if (hook === null || !opts.cloudHook) return false;
+    const { model, source } = resolveModelSelection(opts.model, loaded?.config);
+    if (loaded?.errors.length !== 0 && source !== "option" && source !== "config") return false;
+    return !isCloudModel(model);
+  };
   // Parsed defaults cannot reveal which flags were passed. Both the config
   // and the cache environment override must preserve explicit CLI choices.
   const explicit = new Set(rest.filter((a) => a.startsWith("-")));
@@ -59,22 +80,27 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   try {
     configPath = opts.config === "none" ? null : (opts.config ?? findConfig());
   } catch (err: unknown) {
+    if (skipCloudHook()) return undefined;
     // Two spellings in one directory. Stopping is the point: running with
     // one of them silently would be a configuration nobody chose.
     log(`config error: ${String((err as Error).message)}`);
     return null;
   }
   if (opts.config && opts.config !== "none" && !existsSync(opts.config)) {
+    if (skipCloudHook()) return undefined;
     log(`config not found: ${opts.config}`);
     return null;
   }
-  const { config, errors: configErrors, warnings: configWarnings } = loadConfig(configPath);
+  const loaded = loadConfig(configPath);
+  if (skipCloudHook(loaded)) return undefined;
+  const { config, errors: configErrors, warnings: configWarnings } = loaded;
   // Loudly, and fatally. A config with a typo in it is a configuration that
   // does something other than what it says, which is worse than no config.
   for (const e of configErrors) log(`config error: ${e}`);
   if (configErrors.length > 0) return null;
   for (const w of configWarnings) log(`config warning: ${w}`);
   applyConfig(opts, config, explicit);
+  if (skipHookForModel(hook, opts)) return undefined;
   if (precommit && config.hooks?.precommit) {
     Object.assign(opts, { ruleSettings: precommitRules(config) });
     if (!opts.quiet) log(`using hooks.precommit rules (${config.hooks.precommit.extends ? "extends" : "independent"})`);
@@ -84,6 +110,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   if (configPath && !opts.quiet) log(`using ${configPath}`);
 
   const baseDir = configPath ? dirname(resolve(configPath)) : process.cwd();
+  if (ledgerMigration) return { config, configPath, baseDir, argPaths, cachePath: null };
   // The cache moved in 0.5. The old file is not read -- its keys are of
   // another schema anyway -- and it is named so it does not sit there as a
   // second, stale cache.
@@ -95,7 +122,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
     protectSettings(opts, config);
     cachePath = modelCachePath(opts.cache === "none" ? null : resolve(baseDir, opts.cache), opts.model);
   } catch (error) { log(`model error: ${(error as Error).message}`); return null; }
-  if (cachePath) cachePath = migrateCacheSetting(cachePath, opts.dryRun, log, migrate);
+  if (cachePath) cachePath = migrateCacheSetting(cachePath, opts.dryRun, log);
   return { config, configPath, baseDir, argPaths, cachePath };
 }
 
@@ -119,7 +146,8 @@ function standaloneSelection(opts: Options, directory: string): ModelSelection &
 // A model override can change providers. Keep each named key with its own provider.
 function keyVariable(config: Config, spec: ModelSpec): string | undefined {
   const name = config.apiKeyEnv;
-  if (!name || spec.implicitOpenRouter) return undefined;
+  if (!name || spec.implicitOpenRouter || name.toUpperCase() === CLOUD_ACCESS_TOKEN_ENV) return undefined;
+  if ((spec.provider === "google" && spec.cloudProject) || isCloudModel(config.model)) return undefined;
   // The native clients already read their canonical variables.
   if (name === "GEMINI_API_KEY" || name === "OPENROUTER_API_KEY") return undefined;
   if (API_KEY_VARS.some(key => key === name)) return spec.provider === "jev" ? name : undefined;

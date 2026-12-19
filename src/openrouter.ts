@@ -21,7 +21,8 @@ export class OpenRouter extends Jev {
   readonly nativeModel: OpenRouterModel;
   private readonly billing: { usd: number };
   private readonly intervalMs: number;
-  private nextAt = 0;
+  private slot?: { until: number; released: AbortController };
+  private nextDispatch = 0;
   constructor({ model = "liquid/d1.2-ultra", apiKey, fetch: transport = globalThis.fetch, requestIntervalMs, ...options }: OpenRouterOptions = {}) {
     if (!Object.hasOwn(OPENROUTER_MODELS, model)) throw new JevError("unknown OpenRouter decisions model");
     const spec = OPENROUTER_MODELS[model], billing = { usd: 0 };
@@ -31,8 +32,7 @@ export class OpenRouter extends Jev {
       fetch: async (_url, init) => {
         const response = await transport(OPENROUTER_ENDPOINT, init);
         if (!response.ok) return response;
-        let value: unknown;
-        try { value = await response.json(); } catch { throw new JevError("OpenRouter returned invalid JSON"); }
+        const value = await Jev.readProviderJson(response, "OpenRouter");
         if (!record(value) || typeof value.model !== "string" || !record(value.answers) || !record(value.usage)
           || ![value.usage.input_tokens, value.usage.output_tokens].every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)
           || typeof value.usage.cost !== "number" || !Number.isFinite(value.usage.cost) || value.usage.cost < 0) throw new JevError("OpenRouter returned invalid answers or measured usage");
@@ -49,7 +49,7 @@ export class OpenRouter extends Jev {
     if (!record(usage) || typeof usage.cost !== "number") throw new JevError("missing measured provider cost");
     return usage.cost;
   }
-  override async ask(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  override async ask(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     if (!Object.keys(questions).length) return { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
     if (!this.apiKey) throw new JevError(OPENROUTER_KEY_SETUP, { kind: "auth" });
     const spec = OPENROUTER_MODELS[this.nativeModel];
@@ -57,15 +57,32 @@ export class OpenRouter extends Jev {
     if (Object.keys(questions).length > spec.questions || Buffer.byteLength(JSON.stringify({ state, questions }), "utf8") > spec.context - 1024) {
       throw new JevError("max_tokens_exceeded: conservative native decisions context guard", { kind: "too_big" });
     }
-    return super.ask(state, questions);
+    return super.ask(state, questions, untilRefused);
   }
-  protected override async beforeRequest(): Promise<void> {
-    const now = Date.now(), wait = Math.max(0, this.nextAt - now);
-    this.nextAt = Math.max(this.nextAt, now) + this.intervalMs;
-    if (wait) await this.waitForRequest(wait);
+  protected override async reserveSlot(signal: AbortSignal) {
+    if (!this.intervalMs) return;
+    for (;;) {
+      signal.throwIfAborted();
+      const previous = this.slot, now = Date.now();
+      if (!previous || now >= previous.until) {
+        const slot = this.slot = { until: now + this.intervalMs, released: new AbortController() };
+        return {
+          release: () => {
+            if (this.slot !== slot) return;
+            this.slot = undefined;
+            slot.released.abort();
+          },
+          delay: () => this.nextDispatch - Date.now(),
+          dispatch: () => { this.nextDispatch = Date.now() + this.intervalMs; },
+        };
+      }
+      const released = previous.released.signal;
+      try { await this.waitForRequest(previous.until - now, AbortSignal.any([signal, released])); }
+      catch (error) { if (!released.aborted) throw error; }
+    }
   }
-  override async askSplitting(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  override async askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     if (!Object.keys(questions).length) return { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
-    return super.askSplitting(state, questions);
+    return super.askSplitting(state, questions, untilRefused);
   }
 }

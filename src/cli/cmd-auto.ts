@@ -29,7 +29,7 @@ function phaseClient(client: AskClient): AskClient {
         outputTokens: (now.outputTokens ?? 0) - (before.outputTokens ?? 0), usd: now.usd - before.usd, ms: now.ms - before.ms,
         retried: (now.retried ?? 0) - (before.retried ?? 0), rateLimited: (now.rateLimited ?? 0) - (before.rateLimited ?? 0), splits: (now.splits ?? 0) - (before.splits ?? 0) };
     },
-    askSplitting: (state, questions) => client.askSplitting(state, questions),
+    askSplitting: client.askSplitting.bind(client),
   };
 }
 

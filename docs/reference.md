@@ -133,7 +133,8 @@ answers.
 | `commits [range]` | judge each non-merge commit with the git rules: a `subject: commit` rule judges the message against the diff, a `subject: change` rule judges the change against the `AGENTS.md` in that commit's own tree (falling back to `CLAUDE.md` if absent; a commit whose tree holds neither produces no change subject, and the run says how many); the range is a positional (`main..HEAD`), else `--base <ref>`, else `@{upstream}..HEAD`. Findings are `<sha>:1`, named by short sha and subject line in every format. `--retry`, `--loose`, `--explain` and the cache apply; the cache keys on message and diff together |
 | `commits --staged` | the index as one change, for a pre-commit hook: `git diff --cached` is the change and `git show :AGENTS.md` the instructions (falling back to `:CLAUDE.md` if absent), so a staged edit to the document is judged as part of the change it arrives with. `subject: change` rules only -- there is no message yet |
 | `commits --squash [range] --message-file <path\|->` | the whole range as one change — the diff from its merge base — judged against that message: a pull request's description (`gh pr view --json title,body -q '.title+"\n\n"+.body' \| jev-lint commits --squash main..HEAD --message-file -`), a changelog entry. `--message <text>` inline. One subject, named by the range |
-| `init --pre-push` | write a hook running `commits '@{upstream}..HEAD' --fail-on error`; steps aside with no key or no upstream |
+| `init --pre-push` | write a hook running `commits '@{upstream}..HEAD' --fail-on error`; steps aside with no upstream |
+| `init --pre-commit --cloud-hook` / `init --pre-push --cloud-hook` | install a [Google Cloud hook](#google-cloud) using the repository's local CLI |
 | `eval [dirs...]` | in a checkout of this repository, or over your own rule directories: run every `rules/<lang>/<id>/` suite (`--repeat n`, default 3), score at the shipped cutoff, compare with the baseline; `--accept` makes the run the baseline, `--accept-last` promotes the previous run without asking, `--replay` re-scores every baseline at the current cutoffs with no request and fails on a regression, a changed question, or a suite reported `blind` or `unstable` (see Calibrating) |
 | `--repeat <n>` / `--labels <path>` | `calibrate`: re-ask n times, fit against labels |
 | `--record <path>` | write a replayable run record — do this for anything you will quote |
@@ -143,7 +144,7 @@ answers.
 | `--show-subjects` | with `--dry-run`: list every subject with its line, node kind and captures |
 | `--format <fmt>` / `--json` / `--sarif` | `pretty`, `json`, `github`, `sarif`; `--json` is `--format json`. SARIF supports file-based check/review, scan, report and compatible replay results |
 | `--concurrency <n>` / `--batch-size <n>` | default 32 and 256; the client also paces its input tokens against the server's rate limit, see `JEV_LINT_TOKENS_PER_SECOND` |
-| `--model <id>` | Jev (default `jev-1.14.0`), [OpenRouter](model-comparison-2026-11.md#selecting-a-model) via `OPENROUTER_API_KEY` or `openrouter:<id>`, or [Google](#google-decisions-api) via `google:gemini-decision-1` or `google:gemini-decision-2` |
+| `--model <id>` | Jev (default `jev-1.14.0`), [OpenRouter](model-comparison-2026-11.md#selecting-a-model) via `OPENROUTER_API_KEY` or `openrouter:<id>`, [Google](#google-decisions-api) via `google:gemini-decision-1` or `google:gemini-decision-2`, or [Google Cloud](#google-cloud) via `google-cloud:gemini-decision-2` |
 | `--quiet` / `--no-color` | |
 
 | `--config <path>` | config file (default: the nearest `.jev-lint.yaml`, searching upwards — any spelling of it is recognised: with or without the dot, with or without the hyphen, `.yaml` or `.yml`; two spellings in one directory are an error, exit 2, since jev-lint will not guess which is in force); `--no-config` ignores it |
@@ -310,7 +311,7 @@ The library's `run({ rules, paths, model: "google:gemini-decision-2" })` uses
 the same Google client and model-specific cache paths as the CLI. If you
 supply your own `client`, pass its rule thresholds and cache path explicitly.
 
-Requests go to `https://generativelanguage.googleapis.com/v1beta/decisions`.
+The `google:` models use `https://generativelanguage.googleapis.com/v1beta/decisions`.
 The API supports yes/no, choice and score questions with text inputs.
 Structured state and instructions are serialized as text. Google checks use a
 separate verdict cache and the existing retry, timeout, cancellation and
@@ -350,6 +351,137 @@ for this integration. The split and answers are in
 [the calibration record](../experiments/models/2026-12-google-decisions/calibration.json).
 See the [December comparison](model-comparison-2026-12.md) for accuracy,
 request latency and cost on the shared Jev and Gemini fixtures.
+
+## Google Cloud
+
+Select `google-cloud:gemini-decision-2` in the CLI, configuration or
+library to use the [Google Cloud Decisions API](https://docs.cloud.google.com/gemini/platform/models/capabilities/decisions/developer-guide)
+(Preview). Enable billing and `aiplatform.googleapis.com` on the project.
+The caller needs `aiplatform.endpoints.predict`. Requests go to the project's
+global Decisions endpoint on `aiplatform.googleapis.com`. Each project gets
+its own verdict cache.
+
+Pin a Cloud-capable release of `jev-lint` in the project's lockfile and use
+that version locally and in CI. Before downgrading, remove `google-cloud:`
+selections from the configuration, command line and `JEV_LINT_MODEL`.
+With a Jev key present, older CLIs can interpret the selector as a Jev
+model name and send the input to the Jev endpoint. Unset
+`JEV_LINT_GOOGLE_ACCESS_TOKEN` and `JEV_LINT_GOOGLE_CLOUD_PROJECT` in the
+hook environment. Before restoring older hooks, revoke each Cloud
+permission in each worktree. Review local edits first, then run
+`jev-lint init --pre-commit --force` or
+`jev-lint init --pre-push --force` for the corresponding hook.
+
+### Local sign-in
+
+Select the Cloud model in `.jev-lint.yaml` or `JEV_LINT_MODEL`. Each
+repository can enable the pre-commit and pre-push hooks independently.
+
+```sh
+./node_modules/.bin/jev-lint init --pre-commit --cloud-hook
+./node_modules/.bin/jev-lint init --pre-push --cloud-hook
+```
+
+The [hooks](use-hooks.md) run the local CLI when
+`JEV_LINT_GOOGLE_CLOUD_PROJECT` is set. They skip a known non-Cloud model.
+A missing local CLI or a configuration error that prevents determining
+the model stops the Git operation with exit code 2.
+
+For local use, sign in with the Google Cloud CLI to set up Application
+Default Credentials (ADC). Grant the user `serviceusage.services.use` on
+the project, which also supplies the quota for these requests.
+
+```sh
+gcloud auth application-default login
+export JEV_LINT_GOOGLE_CLOUD_PROJECT='your-project-id'
+./node_modules/.bin/jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-decision-2
+```
+
+`jev-lint` asks `gcloud` for an access token on the first live request.
+`doctor` checks for the local CLI and ADC file offline.
+
+### GitHub Actions with Workload Identity Federation
+
+Use [Workload Identity Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
+to let a trusted workflow act as a Google service account. Restrict the
+provider to your repository, branch and workflow, grant that identity
+`roles/iam.workloadIdentityUser` on the service account and give the
+service account `aiplatform.endpoints.predict` on the project.
+
+Set the repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` (full
+provider resource name) and `GCP_SERVICE_ACCOUNT` (email). This example
+assumes `jev-lint` is in the project's locked npm dependencies. Review
+lockfile changes on the trusted branch. The first job installs dependencies
+with lifecycle scripts disabled and archives them to preserve executable
+permissions. Only the review job can request an OIDC token.
+
+```yaml
+name: Review with Gemini Decision 2
+on:
+  push:
+    branches: [main]
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: tar -cf "$RUNNER_TEMP/dependencies.tar" node_modules
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dependencies
+          path: ${{ runner.temp }}/dependencies.tar
+          retention-days: 1
+          if-no-files-found: error
+  review:
+    needs: dependencies
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: dependencies
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/dependencies.tar"
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+          export_environment_variables: false
+      - run: ./node_modules/.bin/jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-decision-2
+        env:
+          JEV_LINT_GOOGLE_CLOUD_PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          JEV_LINT_GOOGLE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+```
+
+[google-github-actions/auth](https://github.com/google-github-actions/auth)
+exchanges the GitHub OIDC token for a short-lived Google OAuth access token.
+Pass its `access_token` output only to the lint step. Setting
+`JEV_LINT_GOOGLE_ACCESS_TOKEN` takes precedence over local ADC. An empty,
+malformed or rejected token stops live checks. The CLI exits with `1` if
+any finding meets the `--fail-on` threshold, including a cached finding.
+Otherwise, the authentication failure results in exit code `3`.
 
 ## Rule fields
 
@@ -1482,10 +1614,17 @@ line sorted by key.
 - **Reading never fails a run.** A malformed line, a foreign schema or an
   unreadable file is a miss, reported on stderr.
 
+Google Cloud document judgments use a separate namespace in the same
+directory so older CLIs leave them intact during compaction. In the
+library, `loadDocumentLedger(dir, client.model)` selects the project's
+model for `replayDocuments(input, ledger)`. Pass `{ model }` as the third
+argument to replay a different project's answers from the same ledger.
+
 `jev-lint ledger compact` folds a ledger's files into one. With
-`--document-manifest`, only the answers that manifest still asks for are
-kept, and an incomplete snapshot (a missing source or selector) refuses to
-compact rather than drop answers it cannot see. Without a manifest, the
+`--document-manifest`, it prunes obsolete answers for the selected model
+and, on Google Cloud, the selected project. It keeps other models' and
+projects' answers and older entries without a recorded model. An incomplete
+snapshot (a missing source or selector) prevents compaction. Without a manifest, the
 verdict cache loses only duplicates. Run it on the main branch: it removes
 only the files it read, and entries keep their time, so a branch that adds a
 file meanwhile still merges cleanly. `--dry-run` prints the counts.

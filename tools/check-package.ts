@@ -79,8 +79,9 @@ assert.match(readFileSync('api-review/' + surface.file, 'utf8'), /func Encode/);
 assert.equal(cli(['run', 'text/public-api-surface', 'api-review', '--no-config', '--dry-run', '--json']).subjects, 1);
 const plan = cli(['check', 'src', '--no-config', '--cache', 'none', '-R', 'node_modules/jev-lint/rules/typescript/fn-name-promises', '--dry-run', '--json']);
 assert.ok(plan.subjects > 0); assert.equal(plan.dryRun, true);
-for (const model of ['google:gemini-decision-1', 'google:gemini-decision-2']) {
-  const google = cli(['run', 'typescript/fn-name-promises', 'src', '--model', model, '--no-config', '--dry-run', '--json']);
+for (const model of ['google:gemini-decision-1', 'google:gemini-decision-2', 'google-cloud:gemini-decision-2']) {
+  const google = cli(['run', 'typescript/fn-name-promises', 'src', '--model', model, '--no-config', '--dry-run', '--json'],
+    0, { ...process.env, JEV_LINT_GOOGLE_CLOUD_PROJECT: 'lint-project' });
   assert.equal(google.subjects, plan.subjects);
   assert.match(google.estimateNote, /Google/);
 }

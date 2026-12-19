@@ -560,27 +560,83 @@ export function applyConfig(
   }
 }
 
-/**
- * What goes in git's own hooks directory: nothing but a pointer.
- *
- * The hook itself lives in the repository, at `.jev-lint/hooks/<name>`,
- * where it is tracked and reads like any other file in a diff. This is the
- * only thing `init` ever writes outside the repository, and it stays four
- * lines on purpose: a fresh clone has this shim before it has the body (git
- * does not clone its own hooks directory), and a missing or
- * non-executable body must not fail a commit -- so it exits 0 silently
- * rather than erroring, which is also what protects a clone that deleted
- * `.jev-lint/hooks/` on purpose.
- */
+const apiKeyHookEnvironment = `unset JEV_LINT_GOOGLE_CLOUD_PROJECT JEV_LINT_GOOGLE_ACCESS_TOKEN
+export JEV_LINT_API_KEY_HOOK=1`;
+
+export function cloudGrant(hook: string): string {
+  return `jev-lint-cloud-${hook}`;
+}
+
+const findGrant = `grant=$(git rev-parse --git-path "${cloudGrant('${hook##*/}')}" 2>/dev/null) || grant=`;
+const runApprovedHook = `if [ -f "$grant" ] && cmp -s "$grant" "$hook"; then unset JEV_LINT_API_KEY_HOOK; JEV_LINT_CLOUD_HOOK=1 exec sh "$grant" "$@"; fi`;
+
+export function customCloudHook(name: string): string {
+  return `(hook="$(git rev-parse --show-toplevel)"/.jev-lint/hooks/${name}; [ -x "$hook" ] || exit 0; ${findGrant}; ${runApprovedHook})`;
+}
+
 export function hookShim(): string {
+  return worktreeShim(apiKeyHookEnvironment);
+}
+
+function worktreeShim(environment: string): string {
+  return shimWith(`${findGrant}
+${runApprovedHook}
+unset JEV_LINT_CLOUD_HOOK
+${environment}
+`);
+}
+
+function legacyWorktreeShim(environment: string): string {
+  return shimWith(`${findGrant}
+if [ -f "$grant" ]; then
+  export JEV_LINT_CLOUD_HOOK=1
+else
+  unset JEV_LINT_CLOUD_HOOK
+  ${environment.replaceAll("\n", "\n  ")}
+fi
+`);
+}
+
+export function isLegacyShim(installed: string): boolean {
+  const adcEnvironment = "unset JEV_LINT_GOOGLE_CLOUD_PROJECT\nexport JEV_LINT_API_KEY_HOOK=1";
+  return installed === worktreeShim(adcEnvironment)
+    || installed === legacyWorktreeShim(adcEnvironment)
+    || installed === legacyWorktreeShim(apiKeyHookEnvironment)
+    || ["", "export JEV_LINT_CLOUD_HOOK=1\n", apiKeyHookEnvironment + "\n", adcEnvironment + "\n"]
+      .some(setup => installed === shimWith(setup));
+}
+
+function shimWith(setup: string): string {
   return `#!/bin/sh
 # jev-lint hook shim, written by \`jev-lint init\`. The hook itself is
 # \`.jev-lint/hooks/<name>\` in the repository, where it can be reviewed.
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 hook="$root/.jev-lint/hooks/$(basename "$0")"
 [ -x "$hook" ] || exit 0
-exec "$hook" "$@"
+${setup}exec "$hook" "$@"
 `;
+}
+
+function hookCommands(review: string, cloud: boolean) {
+  const cli = cloud ? "./node_modules/.bin/jev-lint" : "npx -y jev-lint";
+  const setup = cloud ? `if [ "$JEV_LINT_CLOUD_HOOK" != 1 ]; then
+  echo "jev-lint: run init with --cloud-hook to enable Google Cloud for this hook" >&2
+  exit 0
+fi
+if [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
+  echo "jev-lint: no Google Cloud project set, skipping the ${review}" >&2
+  exit 0
+fi
+if [ ! -x "${cli}" ]; then
+  echo "jev-lint: install the project's dependencies to run ${cli}" >&2
+  exit 2
+fi` : `if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
+  echo "jev-lint: no API key in the environment, skipping the ${review}" >&2
+  exit 0
+fi
+${apiKeyHookEnvironment}`;
+  const run = (args: string) => `${cli} ${args} --fail-on error${cloud ? " --cloud-hook" : ""}`;
+  return { setup, run };
 }
 
 /**
@@ -595,9 +651,7 @@ exec "$hook" "$@"
  * `change` subject existed). Both block only on `error`, because a
  * probabilistic reviewer that refuses commits over a `warning` is one that
  * gets uninstalled -- everything else is printed and the commit goes
- * through. With no key in the environment it exits 0 with a note, because a
- * hook that fails every commit on a machine without the key is worse than
- * none. And a request that fails outright is exit 3 from `jev-lint` -- not a
+ * through. A request that fails outright is exit 3 from `jev-lint` -- not a
  * verdict about the commit, just a broken run -- so it is let through rather
  * than treated as a blocking exit code the way git treats every other
  * non-zero status; the alternative is a hook that fails every commit while
@@ -609,7 +663,8 @@ exec "$hook" "$@"
  * fi` says what is actually meant -- only a real 1 or 2 stops the
  * script -- and reads the same for the last call too, so both use it.
  */
-export function initialHook(): string {
+export function initialHook(cloud = false): string {
+  const { setup, run } = hookCommands("review", cloud);
   return `#!/bin/sh
 # jev-lint pre-commit hook, written by \`jev-lint init --pre-commit\`.
 #
@@ -619,11 +674,8 @@ export function initialHook(): string {
 # the commit only on a rule with \`severity: error\`. Skip it once with
 # \`git commit --no-verify\`. A partially staged file is judged as it is on
 # disk, since the matcher reads files, not the index.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
-  echo "jev-lint: no API key in the environment, skipping the review" >&2
-  exit 0
-fi
-npx -y jev-lint review --staged --fail-on error
+${setup}
+${run("review --staged")}
 status=$?
 # 3 is "the requests failed", which is not a verdict about this commit --
 # fall through to the next check exactly as a clean 0 does. Blocking on it
@@ -633,7 +685,7 @@ if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   exit "$status"
 fi
 
-npx -y jev-lint commits --staged --fail-on error
+${run("commits --staged")}
 status=$?
 if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   exit "$status"
@@ -651,22 +703,20 @@ fi
  * reason: a failed request is not a verdict, and blocking the push on one
  * is how a hook gets deleted rather than fixed.
  */
-export function initialPushHook(): string {
+export function initialPushHook(cloud = false): string {
+  const { setup, run } = hookCommands("commit review", cloud);
   return `#!/bin/sh
 # jev-lint pre-push hook, written by \`jev-lint init --pre-push\`.
 #
 # Judges the commits not yet on the upstream -- does each message describe
 # its diff -- prints every finding, and blocks the push only on a rule with
 # \`severity: error\`. Skip it once with \`git push --no-verify\`.
-if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
-  echo "jev-lint: no API key in the environment, skipping the commit review" >&2
-  exit 0
-fi
 if ! git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then
   echo "jev-lint: no upstream for this branch yet, skipping the commit review" >&2
   exit 0
 fi
-npx -y jev-lint commits '@{upstream}..HEAD' --fail-on error
+${setup}
+${run("commits '@{upstream}..HEAD'")}
 status=$?
 # 3 is "the requests failed", which is not a verdict about this push.
 # Blocking on it means being unable to push while offline, which is how
