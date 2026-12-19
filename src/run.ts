@@ -617,14 +617,14 @@ export async function run({
   if (persistTo) cache.save({ model: jev.servedModel ?? jev.model });
 
   let gated = gate(results, { cutoffs, unsureBelow, loose });
-  if (explain && !requests.refused) await explainFindings(gated.findings, batches, requests, errors);
-  if (!requests.refused && gated.findings.length > 0) {
+  if (gated.findings.length > 0) {
     await attributeFindings(gated.findings, batches, requests, errors, cutoffs);
     // Re-derived rather than patched by hand: the attribution pass can
     // retract a finding, and `collect` is what turns the findings array back
     // into the lists and the counts a report reads (see gate.ts).
     gated = collect(gated.all, { cutoffs, unsureBelow, loose });
   }
+  if (explain && !requests.refused) await explainFindings(gated.findings, batches, requests, errors);
   // Attached by identity rather than by position: `gate` happens to map 1:1
   // over its input, and relying on that is the same coupling that once
   // attributed every answer to the wrong subject.
@@ -828,7 +828,7 @@ function buildDirectiveQuestion(directive: Directive, id: string): Question {
 async function attributeFindings(
   findings: Finding[],
   batches: Batch[],
-  jev: Pick<AskClient, "askSplitting">,
+  jev: ReturnType<typeof requestSession>,
   errors: RunError[],
   cutoffs: Record<string, number>,
 ): Promise<void> {
@@ -872,6 +872,7 @@ async function attributeFindings(
       }
       return;
     }
+    if (jev.refused) return;
     try {
       const res = await jev.askSplitting(batch.state, questions);
       for (const { subject, finding, directives } of asked) {

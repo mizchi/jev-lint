@@ -21,7 +21,7 @@ import { emitRuleFile, ruleLanguages } from "../src/scan.ts";
 import { explain } from "../src/schedule.ts";
 import { splitBlocks, textSubjects, MAX_BLOCK_CHARS } from "../src/text.ts";
 import { LANGUAGE_DIRS } from "../src/types.ts";
-import type { Rule, RunResult } from "../src/types.ts";
+import type { Question, Rule, RunResult } from "../src/types.ts";
 import { scoreRule, noulRule, tempRepo, commitRule, changeRule, subjectOf, fakeClient } from "./builders.ts";
 import { test, testAsync } from "./harness.ts";
 
@@ -826,6 +826,40 @@ await testAsync("run: a change finding no directive accounts for is retracted, n
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+await testAsync("run: a refused explanation cannot turn an unsupported change into a violation", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = changeFixture();
+  try {
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+      if (Object.values(questions).some(q => q.type === "choice")) return new Response(null, { status: 401 });
+      const answers = Object.fromEntries(Object.entries(questions).map(([id, q]) =>
+        [id, { type: "noul", noul: isDirectiveQuestion(q) ? 0.1 : 0.9 }]));
+      return Response.json({ answers });
+    } });
+    const rules = [changeRule(), commitRule({ explain: { a: "Unsupported", b: "Overstated" } })];
+    const result = await run({ cwd, client, rules, paths: [], commits: { range: "HEAD" }, explain: true, cachePath: null });
+    assert.ok(result.errors?.some(e => /explain:.*401/.test(e.error)));
+    assert.deepEqual(result.findings.map(f => f.rule), [rules[1].id]);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+await testAsync("run: a refusal still lets an empty instruction list retract a change finding", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = tempRepo([{ message: "Add a module", files: { "AGENTS.md": "# Rules\n", "a.ts": "export const a = 1;\n" } }]);
+  try {
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+      if (Object.values(questions).some(q => "message" in q.instructions)) return new Response(null, { status: 401 });
+      return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "noul", noul: 0.9 }])) });
+    } });
+    const result = await run({ cwd, client, rules: [changeRule(), commitRule()], paths: [], commits: { range: "HEAD" }, cachePath: null, concurrency: 2 });
+    assert.equal(result.stats.missing, 1);
+    assert.equal(result.stats.reported, 0);
+    assert.equal(result.errors?.length, 1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
 await testAsync("run: a failed attribution request leaves the finding exactly as the verdict pass left it", async () => {
