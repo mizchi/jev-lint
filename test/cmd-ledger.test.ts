@@ -6,6 +6,7 @@ import { main } from "../src/cli/main.ts";
 import { Jev } from "../src/jev.ts";
 import { answeringModel } from "../src/model.ts";
 import { Cache } from "../src/cache.ts";
+import { Ledger } from "../src/ledger.ts";
 import { loadDocumentLedger, prepareDocuments, replayDocuments, scanDocuments, type DocumentManifest } from "../src/documents.ts";
 import { testAsync } from "./harness.ts";
 
@@ -53,6 +54,10 @@ await testAsync("cmd-ledger: migrate finds every 0.9 store under .jev-lint, and 
     const replayed = replayDocuments(prepareDocuments(manifest, { cwd }), loadDocumentLedger(join(cwd, ".jev-lint", "checklists", "core")), { model: "jev-1.14.0" });
     assert.equal(replayed.status, "complete");
     assert.equal((await cli(["ledger", "migrate"])).code, 0, "nothing left to migrate is not a failure");
+    writeFileSync(join(cwd, "b.md"), "New requirement.");
+    const result = await cli(["ledger", "compact", "--ledger", ".jev-lint/checklists/core",
+      "--document-manifest", "manifest.json", "--model", "jev-1.14.0", "--json"]);
+    assert.equal(JSON.parse(result.out).dropped, 1, "the selected model owns its migrated answer");
 
     writeFileSync(join(cwd, "odd.json"), JSON.stringify({ schema: "jev-lint-2", entries: {} }));
     assert.equal((await cli(["ledger", "migrate", "odd.json"])).code, 3, "a named file that cannot be converted is not a clean result");
@@ -84,6 +89,38 @@ await testAsync("cmd-ledger: compact keeps one file of the manifest's live answe
   });
 });
 
+await testAsync("cmd-ledger: an older CLI pruning all its document answers cannot remove Cloud answers", async () => {
+  await inProject(async (cwd, cli) => {
+    const client = answering("supports", "google-cloud:gemini-decision-2@project-alpha");
+    const docs = ["docs", "--document-manifest", "manifest.json", "--yes"];
+    const run = (...flags: string[]) => main([...docs, ...flags], { client, log: () => {}, out: () => {} });
+    const input = prepareDocuments(manifest, { cwd });
+    await assert.rejects(scanDocuments(input, { client, ledger: loadDocumentLedger() }), /loadDocumentLedger/);
+    assert.equal((await cli(docs)).code, 1);
+    assert.equal(await run(), 0);
+    const legacy = Ledger.load(join(cwd, ".jev-lint", "judgments"), "jev-lint-documents-judgments-1", value => value);
+    legacy.compact({ live: [] });
+    assert.equal((await cli([...docs, "--replay"])).code, 3);
+    assert.equal(await run("--replay"), 0);
+  });
+});
+
+await testAsync("cmd-ledger: pruning stale answers retains older judgments without model metadata", async () => {
+  await inProject(async (cwd, cli) => {
+    const input = prepareDocuments(manifest, { cwd });
+    const dir = join(cwd, ".jev-lint", "judgments");
+    const ledger = loadDocumentLedger(dir);
+    await scanDocuments(input, { client: answering("supports"), ledger });
+    const [entry] = ledger.entries();
+    const { judgment, comparisonId, target } = entry.value;
+    ledger.put(entry.key, { judgment, comparisonId, target });
+    ledger.flush();
+    writeFileSync(join(cwd, "b.md"), "New requirement.");
+    assert.equal((await cli(["ledger", "compact", "--document-manifest", "manifest.json", "--model", "jev-1.14.0"])).code, 0);
+    assert.equal(replayDocuments(input, loadDocumentLedger(dir), { model: "jev-1.14.0" }).status, "complete");
+  });
+});
+
 await testAsync("cmd-ledger: pruning one Cloud project preserves offline replay for another", async () => {
   await inProject(async (cwd, cli) => {
     const previous = process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT;
@@ -93,7 +130,7 @@ await testAsync("cmd-ledger: pruning one Cloud project preserves offline replay 
     try {
       const record = async (project: string, choice: string) => {
         process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT = project;
-        const model = answeringModel(selector), ledger = loadDocumentLedger(dir);
+        const model = answeringModel(selector), ledger = loadDocumentLedger(dir, model);
         await scanDocuments(input, { client: answering(choice, model), ledger });
         ledger.flush({ model });
         return model;
@@ -104,12 +141,12 @@ await testAsync("cmd-ledger: pruning one Cloud project preserves offline replay 
       const plan = await cli([...args, "--dry-run"]);
       assert.equal(JSON.parse(plan.out).dropped, 0);
       assert.equal((await cli(args)).code, 0);
-      const ledger = loadDocumentLedger(dir);
+      const ledger = loadDocumentLedger(dir, a);
       assert.equal(replayDocuments(input, ledger, { model: a }).candidates[0].judgment?.choice, "supports");
       assert.equal(replayDocuments(input, ledger, { model: b }).candidates[0].judgment?.choice, "contradicts");
       writeFileSync(join(cwd, "b.md"), "New requirement.");
       assert.equal(JSON.parse((await cli(args)).out).dropped, 1);
-      assert.equal(replayDocuments(input, loadDocumentLedger(dir), { model: a }).status, "complete");
+      assert.equal(replayDocuments(input, loadDocumentLedger(dir, a), { model: a }).status, "complete");
     } finally {
       if (previous === undefined) delete process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT;
       else process.env.JEV_LINT_GOOGLE_CLOUD_PROJECT = previous;

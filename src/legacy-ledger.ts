@@ -71,17 +71,18 @@ export function migrateLegacyFile(file: string, { to, dryRun = false }: { to?: s
   if (raw.schema === "jev-lint-documents-1" && Array.isArray(raw.candidates)) {
     if (typeof raw.model !== "string" || typeof raw.questionDigest !== "string") return unsupported("a record without its model or question cannot be keyed");
     const dir = to ?? legacyRecordDir(file);
-    const ledger = loadDocumentLedger(dir);
+    const model = raw.model;
+    const ledger = loadDocumentLedger(dir, model);
     let skipped = 0;
     for (const c of raw.candidates as unknown[]) {
       const candidate = c as Record<string, any>;
       const judgment = record(candidate) && candidate.judgment ? readRelationJudgment({ ...candidate.judgment, type: "choice" }) : null;
       if (!judgment || typeof candidate.id !== "string" || !record(candidate.reference) || !record(candidate.target) || !Array.isArray(candidate.context)) { skipped += 1; continue; }
-      const key = documentJudgmentKey(candidate as never, raw.questionDigest, raw.model);
+      const key = documentJudgmentKey(candidate as never, raw.questionDigest, model);
       // Dated at the epoch: a record carried over never outranks an answer recorded since.
-      ledger.put(key, { judgment, comparisonId: candidate.id, target: String(candidate.target.path), model: raw.model }, MIGRATED_AT);
+      ledger.put(key, { judgment, comparisonId: candidate.id, target: String(candidate.target.path), model }, MIGRATED_AT);
     }
-    return finish("documents", file, dir, ledger, skipped, dryRun, raw.model, () => loadDocumentLedger(dir));
+    return finish("documents", file, dir, ledger, skipped, dryRun, model, () => loadDocumentLedger(dir, model));
   }
   return unsupported(`schema ${String(raw.schema ?? "none").slice(0, 40)} is not a 0.9 store this release converts`);
 }

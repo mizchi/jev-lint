@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { Jev, DEFAULT_MODEL, type AskClient, type JevOptions } from "./jev.ts";
 import { relationDigest, readRelationJudgment, type RelationJudgment } from "./relation-contract.ts";
 import { Ledger } from "./ledger.ts";
+import { isCloudModel } from "./google-cloud.ts";
 import type { ChoiceQuestion } from "./types.ts";
 import { prepareQuestion } from "./relation-questions.ts";
 import { validateDocumentInput, type DocumentInput, type DocumentCandidate, type DocumentReport, type DocumentExcerpt } from "./document-contract.ts";
@@ -40,7 +41,12 @@ const readLedgerValue = (raw: unknown): DocumentLedgerValue | null => {
   if (!judgment || typeof v.comparisonId !== "string" || typeof v.target !== "string") return null;
   return { judgment, comparisonId: v.comparisonId, target: v.target, ...(typeof v.model === "string" && { model: v.model }) };
 };
-export function loadDocumentLedger(dir: string = DEFAULT_DOCUMENT_LEDGER): DocumentLedger { return Ledger.load(dir, DOCUMENT_LEDGER_NAMESPACE, readLedgerValue); }
+function documentNamespace(model?: string | null): string {
+  return isCloudModel(model) ? "jev-lint-google-cloud-documents-judgments-1" : DOCUMENT_LEDGER_NAMESPACE;
+}
+export function loadDocumentLedger(dir: string = DEFAULT_DOCUMENT_LEDGER, model?: string | null): DocumentLedger {
+  return Ledger.load(dir, documentNamespace(model), readLedgerValue);
+}
 
 /**
  * What a recorded judgment answered: the comparison's declared identity and
@@ -75,6 +81,7 @@ export interface ScanDocumentsOptions {
 }
 export async function scanDocuments(raw: DocumentInput, { client, clientOptions, snapshotCheck, question: rawQuestion = DOCUMENT_QUESTION, ledger, resample = false }: ScanDocumentsOptions = {}): Promise<DocumentReport> {
   const input = structuredClone(raw); validateDocumentInput(input); client ??= new Jev(clientOptions);
+  if (ledger && ledger.namespace !== documentNamespace(client.model)) throw new Error("Open the document ledger with loadDocumentLedger(dir, client.model)");
   const question = prepareQuestion(rawQuestion), questionDigest = relationDigest({ q0000: question });
   const before = { ...client.spent }, candidates: DocumentCandidate[] = [], errors: DocumentReport["errors"] = [];
   let reused = 0;

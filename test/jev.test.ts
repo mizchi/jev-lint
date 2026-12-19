@@ -85,15 +85,47 @@ await testAsync("jev: an HTML 403 reaches the caller as a per-batch failure nami
   );
 });
 
+const request = { q: { type: "noul" as const, instructions: {}, criteria: { true: "yes", false: "no" } } };
+const broken = (status: number, cause: Error) => new Response(new ReadableStream({
+  start(controller) { controller.error(cause); },
+}), { status, headers: { "retry-after": "0" } });
+
+await testAsync("jev: temporary credential failures retry before sending, with the same budget as a broken response", async () => {
+  for (const failure of [new JevError("lookup failed", { kind: "transient" }), new DOMException("lookup timed out", "TimeoutError")]) {
+    let attempts = 0, sent = 0;
+    class TemporaryFailure extends Jev {
+      protected override async beforeRequest() { if (!attempts++) throw failure; }
+    }
+    const cause = new Error("sensitive body");
+    const client = new TemporaryFailure({ apiKey: "fixture", retries: 1, fetch: async () => {
+      sent++;
+      return broken(503, cause);
+    } });
+    await assert.rejects(client.ask({}, request), (err: unknown) => err instanceof JevError && err.status === 503
+      && err.kind === "transient" && err.cause === cause && !err.message.includes(cause.message));
+    assert.equal(sent, 1);
+    assert.equal(client.spent.retried, 1);
+  }
+});
+
+await testAsync("jev: a broken success or server error can recover on the next request", async () => {
+  for (const status of [200, 503]) {
+    let sent = 0;
+    const client = new Jev({ apiKey: "fixture", retries: 1, fetch: async () =>
+      ++sent === 1 ? broken(status, new Error()) : Response.json({ answers: { q: { type: "noul", noul: 0.5 } } }) });
+    assert.ok((await client.ask({}, request)).answers?.q);
+    assert.equal(sent, 2);
+  }
+});
+
 await testAsync("jev: a broken response keeps the refusal status and cause with a redacted message", async () => {
   for (const status of [401, 403]) {
     const cause = new Error("private response detail");
-    const client = new Jev({ apiKey: "fixture", fetch: async () => new Response(new ReadableStream({
-      start(controller) { controller.error(cause); },
-    }), { status }) });
-    await assert.rejects(client.ask({}, { q: { type: "noul", instructions: {}, criteria: { true: "yes", false: "no" } } }),
+    const client = new Jev({ apiKey: "fixture", fetch: async () => broken(status, cause) });
+    await assert.rejects(client.ask({}, request),
       (error: unknown) => error instanceof JevError && error.kind === "auth" && error.status === status
         && error.cause === cause && !error.message.includes(cause.message) && !JSON.stringify(error).includes(cause.message));
+    assert.equal(client.spent.retried, 0);
   }
 });
 

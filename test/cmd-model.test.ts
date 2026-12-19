@@ -109,6 +109,29 @@ await testAsync("cmd-model: a project alone activates generated hooks only for t
   });
 });
 
+await testAsync("cmd-model: an unrelated Cloud hook skips configuration errors and cache migration", async () => {
+  await project(async requests => {
+    stubAdc();
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.TYPESAFE_API_KEY;
+    mkdirSync(".jev-lint");
+    const legacy = ".jev-lint/baseline.json";
+    writeFileSync(legacy, JSON.stringify({ schema: "jev-lint-cache-4", entries: { aaaaaaaaaaaaaaaaaaaaaaaa: { value: 1, kind: "noul" } } }));
+    for (const args of [["review", "--staged"], ["commits", "@{upstream}..HEAD"]]) {
+      writeFileSync(".jev-lint.yaml", "model: jev-1.14.0\n");
+      assert.equal((await cli([...args, "--cloud-hook"])).code, 0);
+      assert.ok(existsSync(legacy));
+      assert.ok(!existsSync(".jev-lint/verdicts"));
+      writeFileSync(".jev-lint.yaml", "model: jev-1.14.0\nunknown: true\n");
+      assert.equal((await cli([...args, "--cloud-hook"])).code, 0);
+      assert.equal((await cli(args)).code, 2);
+      assert.equal((await cli([...args, "--cloud-hook", "--model", cloudModel])).code, 2);
+    }
+    assert.equal(existsSync("calls"), false);
+    assert.deepEqual(requests, []);
+  });
+});
+
 await testAsync("cmd-model: Google Cloud uses local ADC only on cache misses and isolates each project", async () => {
   await project(async () => {
     const token = stubAdc();

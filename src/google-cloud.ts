@@ -15,6 +15,10 @@ export function cloudSetup(): string {
   return process.env[CLOUD_ACCESS_TOKEN_ENV] === undefined ? ADC_SETUP : TOKEN_SETUP;
 }
 
+export function isCloudModel(model?: string | null): boolean {
+  return !!model?.startsWith("google-cloud:");
+}
+
 export function cloudProject(project = fromEnv(["JEV_LINT_GOOGLE_CLOUD_PROJECT"])): string {
   if (!project || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) {
     throw new Error("Set JEV_LINT_GOOGLE_CLOUD_PROJECT to a Google Cloud project ID");

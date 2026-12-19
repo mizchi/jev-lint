@@ -46,14 +46,14 @@ export async function cmdDocs(opts: Options, out: Log, log: Log, client: AskClie
       out(JSON.stringify({ schema: "jev-lint-documents-plan-1", input, modelRequests: 0, qualityVerdict: "UNREVIEWED" }, null, 2));
       return input.issues.length || input.deferred.length || input.unboundDocuments.length ? 3 : 0;
     }
-    const ledger = loadDocumentLedger(dir);
+    if (!client || !opts.replay) opts = standaloneOptions(opts, process.cwd());
+    const model = client?.model ?? answeringModel(opts.model, opts.baseUrl);
+    const ledger = loadDocumentLedger(dir, model);
     for (const error of ledger.loadErrors) log(`docs: ${error}`);
     let report: DocumentReport;
     if (opts.replay) {
-      // Keyed on the id the scanning client reported, e.g. `typesafe/jev-1.14` for `openrouter:typesafe/jev-1.14`.
-      report = replayDocuments(input, ledger, { model: client ? client.model : answeringModel(standaloneOptions(opts, process.cwd()).model, opts.baseUrl) });
+      report = replayDocuments(input, ledger, { model });
     } else {
-      opts = standaloneOptions(opts, process.cwd());
       const stopped = await confirmExecution(opts, client, out, log, confirm);
       if (stopped !== null) return stopped;
       const unchanged = () => prepareDocuments(loadManifest()).snapshotDigest === input.snapshotDigest;

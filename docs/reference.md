@@ -360,6 +360,12 @@ The caller needs `aiplatform.endpoints.predict`. Requests go to the project's
 global Decisions endpoint on `aiplatform.googleapis.com`. Each project gets
 its own verdict cache.
 
+Pin a Cloud-capable release of `jev-lint` in the project's lockfile and use
+that version locally and in CI. Before downgrading, remove `google-cloud:`
+selections from the configuration, command line and `JEV_LINT_MODEL`.
+With a Jev key present, older CLIs can interpret the selector as a Jev
+model name and send the input to the Jev endpoint.
+
 ### Local sign-in
 
 Generated pre-commit and pre-push hooks use `JEV_LINT_GOOGLE_CLOUD_PROJECT`
@@ -372,7 +378,7 @@ the project, which also supplies the quota for these requests.
 ```sh
 gcloud auth application-default login
 export JEV_LINT_GOOGLE_CLOUD_PROJECT='your-project-id'
-npx jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-decision-2
+./node_modules/.bin/jev-lint run typescript/fn-name-promises src --model google-cloud:gemini-decision-2
 ```
 
 `jev-lint` asks `gcloud` for an access token on the first live request.
@@ -1591,6 +1597,10 @@ line sorted by key.
   branches is the union of their files and needs no resolution.
 - **Reading never fails a run.** A malformed line, a foreign schema or an
   unreadable file is a miss, reported on stderr.
+
+Google Cloud document judgments use a separate namespace in the same
+directory so older CLIs leave them intact during compaction. In the
+library, use `loadDocumentLedger(dir, client.model)` for scans and replay.
 
 `jev-lint ledger compact` folds a ledger's files into one. With
 `--document-manifest`, it prunes obsolete answers for the selected model
