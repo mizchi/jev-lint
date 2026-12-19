@@ -26,6 +26,7 @@ export function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T>
 /** A client-wide budget. Reservations happen before awaiting consent, including retries. */
 export class RequestControl {
   readonly signal: AbortSignal;
+  private readonly pending = new Set<Readonly<SendPermit>>();
   private requests = 0;
   private permitId = 0;
   private tokens = 0;
@@ -44,33 +45,42 @@ export class RequestControl {
   }
 
   async authorize(tokens: number, usd: number, signal = this.signal): Promise<void> {
-    await this.reserve(tokens, usd, signal);
+    const reservation = await this.reserve(tokens, usd, signal);
+    reservation.commit();
   }
 
-  async reserve(tokens: number, usd: number, signal = this.signal): Promise<() => void> {
+  async reserve(tokens: number, usd: number, signal = this.signal) {
     if (signal !== this.signal) signal = AbortSignal.any([signal, this.signal]);
-    signal.throwIfAborted();
-    if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
-    const budget = this.options.budget;
-    if (this.requests + 1 > (budget?.maxRequests ?? Infinity) || this.tokens + tokens > (budget?.maxInputTokens ?? Infinity)
-      || this.usd + usd > (budget?.maxUsd ?? Infinity)) throw new Error("request budget exhausted");
-    this.requests++;
-    this.tokens += tokens;
-    this.usd += usd;
-    let released = false;
-    const release = () => {
-      if (released) return;
-      released = true;
-      this.requests--;
-      this.tokens -= tokens;
-      this.usd -= usd;
-    };
-    const permit = Object.freeze({ request: ++this.permitId, estimatedInputTokens: tokens, estimatedUsd: usd });
-    try {
-      if (this.options.beforeSend) await abortable(this.options.beforeSend(permit), signal);
+    const check = () => {
       signal.throwIfAborted();
       if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
-      return release;
+    };
+    check();
+    const budget = this.options.budget;
+    if (budget) {
+      let reservedTokens = this.tokens, reservedUsd = this.usd;
+      for (const pending of this.pending) {
+        reservedTokens += pending.estimatedInputTokens;
+        reservedUsd += pending.estimatedUsd;
+      }
+      if (this.requests + this.pending.size + 1 > (budget.maxRequests ?? Infinity)
+        || reservedTokens + tokens > (budget.maxInputTokens ?? Infinity)
+        || reservedUsd + usd > (budget.maxUsd ?? Infinity)) throw new Error("request budget exhausted");
+    }
+    const permit = Object.freeze({ request: ++this.permitId, estimatedInputTokens: tokens, estimatedUsd: usd });
+    this.pending.add(permit);
+    const release = () => this.pending.delete(permit);
+    const commit = () => {
+      if (!release()) return;
+      check();
+      this.requests++;
+      this.tokens += tokens;
+      this.usd += usd;
+    };
+    try {
+      if (this.options.beforeSend) await abortable(this.options.beforeSend(permit), signal);
+      check();
+      return { commit, release };
     } catch (error) {
       release();
       throw error;

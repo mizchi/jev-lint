@@ -426,8 +426,9 @@ export class Jev implements AskClient {
       let release: (() => void) | undefined;
       try {
         if (this.reserveSlot) releaseSlot = await this.reserveSlot(signal);
-        release = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
-        signal.throwIfAborted();
+        const reservation = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
+        release = reservation.release;
+        reservation.commit();
       } catch (error) {
         release?.();
         releaseSlot?.();
