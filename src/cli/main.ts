@@ -112,9 +112,11 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   const context = resolveContext(opts, rest, log, {
     migrate: !(command === "ledger" && opts.paths[0] === "migrate"),
     precommit: opts.staged && (command === "review" || command === "commits"),
+    prepush: command === "commits" && opts.paths[0] === "@{upstream}..HEAD",
   });
   if (context === undefined) {
-    log("jev-lint: skipping the Google Cloud hook because no Cloud model was selected");
+    log(opts.cloudHook ? "jev-lint: skipping the Google Cloud hook because no Cloud model was selected"
+      : "jev-lint: skipping Google Cloud review in an API key hook; install with --cloud-hook to enable it");
     return 0;
   }
   if (!context) return 2;

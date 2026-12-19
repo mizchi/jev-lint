@@ -282,6 +282,31 @@ await testAsync("cmd-auto: missing credentials explain the required environment 
   });
 });
 
+await testAsync("cmd-auto: an injected client stops pending lint sends after a refusal", async () => {
+  await project(async () => {
+    writeFileSync("src/second.ts", "export function countItems(items: string[]) { return items.length; }\n");
+    execFileSync("git", ["add", "src"]);
+    const { client } = automaticClient();
+    let sends = 0, waiting = false;
+    const lint = new Jev({
+      apiKey: client.apiKey,
+      beforeSend: async ({ request }) => {
+        if (request === 2) { waiting = true; await new Promise<void>(resolve => setImmediate(resolve)); }
+      },
+      fetch: async () => { sends++; return new Response(null, { status: 401 }); },
+    });
+    const injected: AskClient = {
+      model: client.model, servedModel: null, spent: client.spent,
+      askSplitting: (state, questions, signal) => Object.values(questions).every(q => q.type === "choice")
+        ? client.askSplitting(state, questions, signal) : lint.askSplitting(state, questions, signal),
+    };
+    const result = await cli(["auto", "--json", "--cache", "none", "--concurrency", "2"], injected);
+    assert.equal(result.code, 3, result.logs);
+    assert.ok(waiting);
+    assert.equal(sends, 1);
+  });
+});
+
 await testAsync("cmd-auto: a client with mutable spend counters still charges each phase once", async () => {
   await project(async () => {
     const { client } = automaticClient(), spent = { ...client.spent };

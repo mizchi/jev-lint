@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
-import { Jev, JevError, Pacer, API_KEY_VARS, DEFAULT_BASE_URL, DEFAULT_MODEL, fromEnv } from "../src/jev.ts";
+import { Jev, JevError, Pacer, API_KEY_VARS, DEFAULT_BASE_URL, DEFAULT_MODEL, fromEnv, requestSession } from "../src/jev.ts";
+import { randomUUID } from "node:crypto";
 import { questionId } from "../src/questions.ts";
 import type { Question } from "../src/types.ts";
 import { configurable } from "./builders.ts";
@@ -86,6 +87,32 @@ await testAsync("jev: an HTML 403 reaches the caller as a per-batch failure nami
 });
 
 const request = { q: { type: "noul" as const, instructions: {}, criteria: { true: "yes", false: "no" } } };
+
+await testAsync("jev: a refusal interrupts in-flight requests and retry waits with the same error", async () => {
+  for (const status of [200, 429, 503]) {
+    const controller = new AbortController();
+    let sent = 0;
+    const session = requestSession(new Jev({
+      apiKey: randomUUID(), signal: controller.signal,
+      fetch: async (_, init) => {
+        if (++sent > 1) return new Response(null, { status: 401 });
+        if (status !== 200) return new Response(null, { status, headers: { "retry-after": "60" } });
+        const signal = init!.signal!;
+        return new Promise<Response>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      },
+    }));
+    const pending = session.askSplitting({}, request);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    const results = await Promise.allSettled([pending, session.askSplitting({}, request)]).finally(() => clearTimeout(timeout));
+    for (const result of results) {
+      assert.equal(result.status, "rejected");
+      assert.ok(result.reason instanceof JevError && result.reason.status === 401);
+    }
+    assert.equal(sent, 2);
+  }
+});
+
 const broken = (status: number, cause: Error) => new Response(new ReadableStream({
   start(controller) { controller.error(cause); },
 }), { status, headers: { "retry-after": "0" } });
