@@ -358,6 +358,7 @@ export class Jev implements AskClient {
   protected estimateUsd(tokens: number): number { return (tokens / 1_000_000) * USD_PER_MTOK; }
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
   protected waitForRequest(ms: number, signal?: AbortSignal): Promise<void> { return this.control.wait(ms, signal); }
+  protected reserveSlot?(signal: AbortSignal): Promise<(() => void) | undefined>;
   protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
   protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
@@ -406,12 +407,15 @@ export class Jev implements AskClient {
         continue;
       }
       await this.pacer.take(estimated, signal);
+      let releaseSlot: (() => void) | undefined;
       let release: (() => void) | undefined;
       try {
+        if (this.reserveSlot) releaseSlot = await this.reserveSlot(signal);
         release = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
         signal.throwIfAborted();
       } catch (error) {
         release?.();
+        releaseSlot?.();
         this.pacer.settle(estimated, 0);
         throw error;
       }
