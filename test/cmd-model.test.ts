@@ -8,7 +8,7 @@ import YAML from "yaml";
 import type { Confirm } from "../src/cli/confirm.ts";
 import { main } from "../src/cli/main.ts";
 import { Gemini } from "../src/gemini.ts";
-import { Jev } from "../src/jev.ts";
+import { Jev, JevError, requestSession } from "../src/jev.ts";
 import { modelCachePath } from "../src/model.ts";
 import { shippedRulesPath } from "../src/rules.ts";
 import { testAsync } from "./harness.ts";
@@ -151,9 +151,10 @@ await testAsync("cmd-model: Cloud hooks report unreadable or ambiguous settings 
 await testAsync("cmd-model: ordinary Git hooks keep Cloud review opt-in even with an API key", async () => {
   await project(async () => {
     stubAdc();
+    process.env.JEV_LINT_GOOGLE_ACCESS_TOKEN = randomUUID();
     const git = hookProject();
     writeFileSync("npx", `#!/bin/sh
-if [ -n "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then echo inherited >> npx-cloud; fi
+if [ -n "$JEV_LINT_GOOGLE_CLOUD_PROJECT$JEV_LINT_GOOGLE_ACCESS_TOKEN" ]; then echo inherited >> npx-cloud; fi
 shift 2
 exec "${process.execPath}" --experimental-strip-types hook.mjs "$@"
 `, { mode: 0o755 });
@@ -419,6 +420,36 @@ await testAsync("cmd-model: Google Cloud rejects an empty or malformed explicit 
       assert.ok(!JSON.stringify(result).includes(secret));
     }
     assert.equal(sent, 0);
+    assert.equal(existsSync("calls"), false);
+  });
+});
+
+await testAsync("cmd-model: a supplied token's 401 stops pending sends before the response body arrives", async () => {
+  await project(async () => {
+    stubGcloud("exit 1");
+    process.env.JEV_LINT_GOOGLE_ACCESS_TOKEN = randomUUID();
+    let sent = 0, cancelled = false;
+    const session = requestSession(new Gemini({
+      model: "gemini-decision-2", cloudProject: "lint-project",
+      beforeSend: async ({ request }) => {
+        if (request === 2) await new Promise<void>(resolve => setImmediate(resolve));
+      },
+      fetch: async () => {
+        if (++sent > 1) return cleanBatch();
+        return new Response(new ReadableStream({
+          start(controller) { setImmediate(() => { if (!cancelled) controller.close(); }); },
+          cancel() { cancelled = true; },
+        }), { status: 401 });
+      },
+    }));
+    const ask = () => session.askSplitting({}, { q: { type: "noul", instructions: {}, criteria: { true: "yes", false: "no" } } });
+    const results = await Promise.allSettled([ask(), ask()]);
+    assert.equal(sent, 1);
+    assert.ok(cancelled);
+    for (const result of results) {
+      assert.equal(result.status, "rejected");
+      assert.ok(result.reason instanceof JevError && result.reason.status === 401);
+    }
     assert.equal(existsSync("calls"), false);
   });
 });

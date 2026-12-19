@@ -22,7 +22,8 @@ npx -y jev-lint init --pre-push
 For [Google Cloud](reference.md#google-cloud), install either hook with
 `--cloud-hook` to use the project-local CLI and the selected Cloud model.
 Default hooks skip Cloud models and unset `JEV_LINT_GOOGLE_CLOUD_PROJECT`
-before starting `npx`. To refresh an existing hook, review any local edits
+and `JEV_LINT_GOOGLE_ACCESS_TOKEN` before starting `npx`.
+To refresh an existing hook, review any local edits
 and repeat the corresponding `init` command with `--force`.
 
 Each writes **two files**: the hook itself, into the repository at
