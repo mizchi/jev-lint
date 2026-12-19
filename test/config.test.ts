@@ -573,6 +573,32 @@ await testAsync("config: init --pre-commit fixes a fresh clone -- the body arriv
   }
 });
 
+await testAsync("config: a fresh clone only activates a tracked hook in the requested mode", async () => {
+  const here = process.cwd(), dir = mkdtempSync(join(tmpdir(), "jev-hook-mode-"));
+  try {
+    process.chdir(dir);
+    execFileSync("git", ["init", "-q"]);
+    mkdirSync(".jev-lint/hooks", { recursive: true });
+    for (const hook of ["pre-commit", "pre-push"]) {
+      const generate = hook === "pre-commit" ? initialHook : initialPushHook;
+      const body = join(".jev-lint", "hooks", hook), shim = join(".git", "hooks", hook);
+      for (const cloud of [false, true]) {
+        const install = (useCloud: boolean) => runInit(["init", "--" + hook, ...(useCloud ? ["--cloud-hook"] : [])]);
+        const tracked = generate(cloud);
+        writeFileSync(body, tracked, { mode: 0o755 });
+        const mismatch = await install(!cloud);
+        assert.equal(mismatch.code, 2);
+        assert.match(mismatch.log, /--cloud-hook/);
+        assert.equal(existsSync(shim), false);
+        assert.equal(readFileSync(body, "utf8"), tracked);
+        assert.equal((await install(cloud)).code, 0);
+        assert.ok(existsSync(shim));
+        rmSync(shim);
+      }
+    }
+  } finally { process.chdir(here); rmSync(dir, { recursive: true, force: true }); }
+});
+
 await testAsync("config: a clone with the shim but not yet the body can still commit; init fixes that too", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "jev-lint-noshim-")));
   const here = process.cwd();

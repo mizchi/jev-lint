@@ -70,14 +70,6 @@ export function cmdInit(opts: Options, out: Log, log: Log): number {
  * `.jev-lint/hooks/<name>` arrived with the clone, `<git hooks dir>/<name>`
  * did not, and refusing to act just because the body is "already there"
  * would leave the one thing `init` is for -- installing the shim -- undone.
- * So: the **body** is written when it is missing, or with `--force`; the
- * **shim** is written when it is missing, or with `--force`. When neither
- * can be written -- both already there, no `--force` -- that is the one
- * refusal. An existing shim that is not written is reported two different
- * ways depending on what it holds: one already exactly ours needs nothing
- * said beyond that; anything else is presumed to be husky's or a task
- * runner's, and the right move there is one line added to it, which is
- * printed rather than silently overwritten.
  */
 export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commit" | "pre-push"): number {
   let hooksDir: string;
@@ -108,14 +100,6 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
       return false;
     }
   })();
-  // `--force` is about the body, which is ours and which someone may have
-  // hand-edited. It deliberately does NOT reach the shim: git's hooks
-  // directory is shared, the file there is as likely to be husky's or a task
-  // runner's as ours, and `--force` on a command whose subject is the body
-  // is not consent to replace somebody else's hook. A shim that is ours is
-  // rewritten anyway -- identical bytes, nothing to warn about -- and one
-  // that is neither ours nor absent gets the line to add printed instead.
-  // Taking it over is a deletion the person does themselves.
   const writeBody = !bodyExists || opts.force;
   // The shim is written when it is missing, and otherwise not at all. One
   // that is already ours needs nothing; one that is not is as likely to be
@@ -131,10 +115,16 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
   }
 
   try {
+    const generate = which === "pre-commit" ? initialHook : initialPushHook;
     if (writeBody) {
       mkdirSync(bodyDir, { recursive: true });
-      const generate = which === "pre-commit" ? initialHook : initialPushHook;
       writeFileSync(body, generate(opts.cloudHook), { mode: 0o755 });
+    } else {
+      const tracked = readFileSync(body, "utf8");
+      if (opts.cloudHook ? tracked !== generate(true) : tracked.includes("--cloud-hook")) {
+        log(`${relBody} does not match the requested --cloud-hook setting. Review the file and repeat init with the matching mode or --force to replace it.`);
+        return 2;
+      }
     }
     if (writeShim) {
       mkdirSync(hooksDir, { recursive: true });

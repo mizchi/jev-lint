@@ -148,6 +148,34 @@ await testAsync("cmd-model: Cloud hooks report unreadable or ambiguous settings 
   });
 });
 
+await testAsync("cmd-model: manual Git aliases run Cloud review or report ambiguous legacy hooks", async () => {
+  await project(async () => {
+    stubAdc();
+    hookProject();
+    mkdirSync(".jev-lint/hooks", { recursive: true });
+    writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\nrules: { typescript/fn-name-promises: on, git/commit-message-describes-diff: on }\n`);
+    for (const [hook, command] of [["pre-commit", "review --staged"], ["pre-push", "commits '@{upstream}..HEAD'"]]) {
+      const alias = (flags = "") => {
+        writeFileSync("sent", "");
+        const result = spawnSync("git", ["-C", "src", "-c",
+          `alias.lint=!"${process.execPath}" --experimental-strip-types hook.mjs ${command} --fail-on error ${flags}`, "lint"], { encoding: "utf8" });
+        return { status: result.status, log: result.stderr, sent: readFileSync("sent", "utf8") };
+      };
+      assert.match(alias().sent, /aiplatform\.googleapis\.com/);
+      writeFileSync(`.jev-lint/hooks/${hook}`, `#!/bin/sh\nnpx -y jev-lint ${command} --fail-on error\n`, { mode: 0o755 });
+      const ambiguous = alias();
+      assert.equal(ambiguous.status, 3);
+      assert.match(ambiguous.log, /--model/);
+      assert.equal(ambiguous.sent, "");
+      assert.match(alias("--model " + cloudModel).sent, /aiplatform\.googleapis\.com/);
+      for (const mode of [[], ["--cloud-hook"]]) {
+        assert.equal((await cli(["init", "--" + hook, ...mode, "--force", "--json"])).code, 0);
+        assert.match(alias().sent, /aiplatform\.googleapis\.com/);
+      }
+    }
+  });
+});
+
 await testAsync("cmd-model: ordinary Git hooks keep Cloud review opt-in even with an API key", async () => {
   await project(async () => {
     stubAdc();
