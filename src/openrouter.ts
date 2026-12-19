@@ -22,6 +22,7 @@ export class OpenRouter extends Jev {
   private readonly billing: { usd: number };
   private readonly intervalMs: number;
   private slot?: { until: number; released: AbortController };
+  private nextDispatch = 0;
   constructor({ model = "liquid/d1.2-ultra", apiKey, fetch: transport = globalThis.fetch, requestIntervalMs, ...options }: OpenRouterOptions = {}) {
     if (!Object.hasOwn(OPENROUTER_MODELS, model)) throw new JevError("unknown OpenRouter decisions model");
     const spec = OPENROUTER_MODELS[model], billing = { usd: 0 };
@@ -66,10 +67,14 @@ export class OpenRouter extends Jev {
       const previous = this.slot, now = Date.now();
       if (!previous || now >= previous.until) {
         const slot = this.slot = { until: now + this.intervalMs, released: new AbortController() };
-        return () => {
-          if (this.slot !== slot) return;
-          this.slot = undefined;
-          slot.released.abort();
+        return {
+          release: () => {
+            if (this.slot !== slot) return;
+            this.slot = undefined;
+            slot.released.abort();
+          },
+          delay: () => this.nextDispatch - Date.now(),
+          dispatch: () => { this.nextDispatch = Date.now() + this.intervalMs; },
         };
       }
       const released = previous.released.signal;

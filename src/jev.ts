@@ -267,6 +267,12 @@ export function requestSession(client: AskClient) {
   };
 }
 
+interface DispatchSlot {
+  release(): void;
+  delay(): number;
+  dispatch(): void;
+}
+
 export class Jev implements AskClient {
   apiKey: string;
   baseUrl: string;
@@ -373,7 +379,7 @@ export class Jev implements AskClient {
   protected estimateUsd(tokens: number): number { return (tokens / 1_000_000) * USD_PER_MTOK; }
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
   protected waitForRequest(ms: number, signal?: AbortSignal): Promise<void> { return this.control.wait(ms, signal); }
-  protected reserveSlot?(signal: AbortSignal): Promise<(() => void) | undefined>;
+  protected reserveSlot?(signal: AbortSignal): Promise<DispatchSlot | undefined>;
   protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
   protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
@@ -422,16 +428,21 @@ export class Jev implements AskClient {
         continue;
       }
       await this.pacer.take(estimated, signal);
-      let releaseSlot: (() => void) | undefined;
+      let slot: DispatchSlot | undefined;
       let release: (() => void) | undefined;
       try {
-        if (this.reserveSlot) releaseSlot = await this.reserveSlot(signal);
+        if (this.reserveSlot) slot = await this.reserveSlot(signal);
         const reservation = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
         release = reservation.release;
+        while (slot) {
+          const delay = slot.delay();
+          if (delay <= 0) break;
+          await this.waitForRequest(delay, signal);
+        }
         reservation.commit();
       } catch (error) {
         release?.();
-        releaseSlot?.();
+        slot?.release();
         this.pacer.settle(estimated, 0);
         throw error;
       }
@@ -440,6 +451,7 @@ export class Jev implements AskClient {
       const timer = setTimeout(() => ac.abort(), this.timeoutMs);
       let res;
       try {
+        slot?.dispatch();
         res = await transport(`${this.baseUrl}/v1/systemone`, {
           method: "POST",
           headers: {
