@@ -461,10 +461,11 @@ export class Jev implements AskClient {
         text = await res.text();
       } catch (cause) {
         signal.throwIfAborted();
+        const htmlBlock = res.status === 403 && res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html";
         readError = new JevError(`HTTP ${res.status}: could not read response body`, {
           cause,
           status: res.status,
-          kind: res.ok ? "transient" : Jev.classify(res.status, ""),
+          kind: res.ok ? "transient" : htmlBlock ? "other" : Jev.classify(res.status, ""),
         });
       } finally {
         clearTimeout(timer);

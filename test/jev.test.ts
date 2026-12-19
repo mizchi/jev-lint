@@ -194,6 +194,21 @@ await testAsync("jev: a broken response keeps the refusal status and cause with 
   }
 });
 
+await testAsync("jev: an unreadable HTML 403 affects only the blocked request", async () => {
+  for (const [status, type, refused] of [[403, "Text/HTML; charset=UTF-8", false], [403, "application/json", true], [401, "text/html", true]] as const) {
+    let sent = 0;
+    const session = requestSession(new Jev({ apiKey: randomUUID(), fetch: async () => {
+      if (++sent > 1) return Response.json({ answers: { q: { type: "noul", noul: 0.5 } } });
+      const failed = broken(status, new Error());
+      failed.headers.set("content-type", type);
+      return failed;
+    } }));
+    await assert.rejects(session.askSplitting({}, request), (e: unknown) => e instanceof JevError && e.status === status);
+    assert.equal(session.refused, refused);
+    if (!refused) assert.ok((await session.askSplitting({}, request)).answers?.q);
+  }
+});
+
 await testAsync("jev: a stalled response body is still subject to the request timeout", async () => {
   let aborted = false;
   const client = new Jev({ apiKey: "fixture", timeoutMs: 25, retries: 0, fetch: async (_, init) =>
