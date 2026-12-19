@@ -478,6 +478,32 @@ await testAsync("run: commits mode judges a range with the commit rules only, an
   }
 });
 
+await testAsync("run: a split refusal keeps completed findings and caches only those verdicts", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = mkdtempSync(join(tmpdir(), "jev-split-"));
+  try {
+    writeFileSync(join(cwd, "queries.sql"), "-- name: First :one\nSELECT 1;\n-- name: Second :one\nSELECT 2;\n");
+    let requests = 0;
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const names = Object.keys(JSON.parse(String(init?.body)).questions);
+      if (names.length > 1) return new Response("max_tokens_exceeded", { status: 400 });
+      if (++requests > 1) return new Response(null, { status: 401 });
+      return Response.json({ answers: { [names[0]]: { type: "noul", noul: 0.9 } } });
+    } });
+    const options = { cwd, rules: [blockRule()], paths: ["queries.sql"], cachePath: join(cwd, "cache"), client };
+    const result = await run(options);
+    assert.equal(client.spent.splits, 1);
+    assert.equal(result.findings.length, 1);
+    assert.equal(result.stats.missing, 1);
+    assert.equal(result.errors?.length, 1);
+    assert.match(result.errors![0].error, /401/);
+    const next = await run(options);
+    assert.equal(next.cachedCount, 1);
+    assert.equal(next.findings.length, 1);
+    assert.equal(next.stats.missing, 1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
 await testAsync("run: a refusal stops a second batch waiting for permission but not a later run", async () => {
   const { run } = await import("../src/run.ts");
   const rule = scoreRule({ id: "r", rule: { kind: "function_declaration" } });

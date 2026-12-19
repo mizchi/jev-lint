@@ -535,6 +535,11 @@ export async function run({
         }
       }
       const res = await requests.askSplitting(batch.state, batch.questions);
+      if (res.refusal instanceof JevError && !refusalReported) {
+        const missing = batch.subjects.filter(s => !Object.hasOwn(res.answers ?? {}, s.id ?? questionId(0)));
+        errors.push({ file: batch.file, subjects: missing.length, error: res.refusal.message });
+        refusalReported = true;
+      }
       batch.subjects.forEach((s) => {
         // `s.id`, not the loop index: `makeBatch` assigned these ids and built
         // the state from the same numbering, so reading them back is what

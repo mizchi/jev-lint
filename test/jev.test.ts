@@ -253,6 +253,42 @@ await testAsync("jev: a too-big request is halved until it fits, and answers mer
   assert.ok(calls > 1);
 });
 
+await testAsync("jev: a sibling refusal preserves completed answers across nested splits", async () => {
+  let finish!: () => void, started!: () => void;
+  const waiting = new Promise<void>(resolve => { started = resolve; });
+  const sent: string[] = [];
+  const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+    const names = Object.keys(JSON.parse(String(init?.body)).questions);
+    if (names.length > 1) return new Response("max_tokens_exceeded", { status: 400 });
+    const id = names[0];
+    sent.push(id);
+    if (id === "other") return new Response(null, { status: 401 });
+    if (id === "b") { started(); await new Promise<void>(resolve => { finish = resolve; }); }
+    return Response.json({ answers: { [id]: { type: "noul", noul: 0.9 } }, usage: { input_tokens: 12 } });
+  } });
+  const session = requestSession(client);
+  const split = session.askSplitting({}, { a: request.q, b: request.q, c: request.q, d: request.q });
+  await waiting;
+  await assert.rejects(session.askSplitting({}, { other: request.q }), /401/);
+  finish();
+  const result = await split;
+  assert.deepEqual(Object.keys(result.answers!), ["a", "b"]);
+  assert.equal(result.usage?.input_tokens, client.spent.inputTokens);
+  await assert.rejects(session.askSplitting({}, request), /401/);
+  assert.deepEqual(sent, ["a", "b", "other"]);
+});
+
+await testAsync("jev: unrelated split failures still reach the caller", async () => {
+  const session = requestSession(new Jev({ apiKey: randomUUID(), retries: 0, fetch: async (_, init) => {
+    const names = Object.keys(JSON.parse(String(init?.body)).questions);
+    if (names.length > 1) return new Response("max_tokens_exceeded", { status: 400 });
+    if (names[0] === "b") return new Response(null, { status: 503 });
+    return Response.json({ answers: { a: { type: "noul", noul: 0.9 } } });
+  } }));
+  await assert.rejects(session.askSplitting({}, { a: request.q, b: request.q }), /503/);
+  assert.equal(session.refused, false);
+});
+
 await testAsync("jev: a single question that is still too big is not retried forever", async () => {
   const jev = new Jev({ apiKey: "k" });
   jev.ask = async () => {

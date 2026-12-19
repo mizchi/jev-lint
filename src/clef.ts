@@ -67,19 +67,8 @@ export class Clef extends Jev {
   }
 
   override async askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
-    const names = Object.keys(questions);
-    if (names.length <= CLEF_MAX_QUESTIONS) return super.askSplitting(state, questions, untilRefused);
-    const result: SystemOneResponse = { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
-    this.splits += Math.ceil(names.length / CLEF_MAX_QUESTIONS) - 1;
-    for (let i = 0; i < names.length; i += CLEF_MAX_QUESTIONS) {
-      const part = Object.fromEntries(names.slice(i, i + CLEF_MAX_QUESTIONS).map(n => [n, questions[n]]));
-      const response = await super.askSplitting(state, part, untilRefused);
-      Object.assign(result.answers!, response.answers);
-      result.usage!.input_tokens! += response.usage?.input_tokens ?? 0;
-      result.usage!.output_tokens! += response.usage?.output_tokens ?? 0;
-      result.model = response.model ?? result.model;
-    }
-    return result;
+    if (Object.keys(questions).length <= CLEF_MAX_QUESTIONS) return super.askSplitting(state, questions, untilRefused);
+    return this.askParts(state, questions, CLEF_MAX_QUESTIONS, untilRefused);
   }
 }
 
