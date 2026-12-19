@@ -209,6 +209,21 @@ await testAsync("jev: an unreadable HTML 403 affects only the blocked request", 
   }
 });
 
+await testAsync("jev: a timeout after success headers never repeats a potentially paid request", async () => {
+  let sends = 0;
+  const client = new Jev({ apiKey: randomUUID(), retries: 1, timeoutMs: 20, fetch: async (_, init) => {
+    if (++sends > 1) return Response.json({ answers: {} });
+    return new Response(new ReadableStream({
+      start(controller) {
+        init!.signal!.addEventListener("abort", () => controller.error(init!.signal!.reason), { once: true });
+      },
+    }), { headers: { "retry-after": "0" } });
+  } });
+  await assert.rejects(client.ask({}, request), (err: unknown) => err instanceof JevError && err.status === 200);
+  assert.equal(sends, 1);
+  assert.equal(client.spent.retried, 0);
+});
+
 await testAsync("jev: a stalled response body is still subject to the request timeout", async () => {
   let aborted = false;
   const client = new Jev({ apiKey: "fixture", timeoutMs: 25, retries: 0, fetch: async (_, init) =>
@@ -291,6 +306,29 @@ await testAsync("jev: a sibling refusal preserves completed answers across neste
   assert.equal(result.usage?.input_tokens, client.spent.inputTokens);
   await assert.rejects(session.askSplitting({}, request), /401/);
   assert.deepEqual(sent, ["a", "b", "other"]);
+});
+
+await testAsync("jev: an empty answer page still accounts for completed work before a split refusal", async () => {
+  for (const refused of ["a", "b"]) {
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const ids = Object.keys(JSON.parse(String(init?.body)).questions);
+      if (ids.length > 1) return new Response("max_tokens_exceeded", { status: 400 });
+      if (ids[0] === refused) return new Response(null, { status: 401 });
+      return Response.json({ answers: {}, usage: { input_tokens: 8, output_tokens: 1 } });
+    } });
+    const session = requestSession(client);
+    const split = session.askSplitting({}, { a: request.q, b: request.q });
+    if (refused === "a") await assert.rejects(split, /401/);
+    else {
+      const result = await split;
+      assert.equal(result.refusal?.status, 401);
+      assert.deepEqual(result.answers, {});
+      assert.ok(client.spent.inputTokens > 0);
+      assert.equal(result.usage?.input_tokens, client.spent.inputTokens);
+      assert.equal(result.usage?.output_tokens, client.spent.outputTokens);
+    }
+    assert.equal(session.refused, true);
+  }
 });
 
 await testAsync("jev: unrelated split failures still reach the caller", async () => {

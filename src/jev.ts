@@ -475,10 +475,11 @@ export class Jev implements AskClient {
       } catch (cause) {
         signal.throwIfAborted();
         const htmlBlock = res.status === 403 && res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html";
-        readError = new JevError(`HTTP ${res.status}: could not read response body`, {
+        const timedOut = res.ok && ac.signal.aborted;
+        readError = new JevError(`HTTP ${res.status}: ${timedOut ? "response body timed out" : "could not read response body"}`, {
           cause,
           status: res.status,
-          kind: res.ok ? "transient" : htmlBlock ? "other" : Jev.classify(res.status, ""),
+          kind: timedOut || htmlBlock ? "other" : res.ok ? "transient" : Jev.classify(res.status, ""),
         });
       } finally {
         clearTimeout(timer);
@@ -539,7 +540,9 @@ export class Jev implements AskClient {
   protected async askParts(state: unknown, questions: Record<string, Question>, size: number, untilRefused?: AbortSignal) {
     const entries = Object.entries(questions);
     const merged: SystemOneResponse = { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
+    let completed = false;
     const collect = (part: SystemOneResponse) => {
+      completed = true;
       Object.assign(merged.answers!, part.answers);
       merged.usage!.input_tokens! += part.usage?.input_tokens ?? 0;
       merged.usage!.output_tokens! += part.usage?.output_tokens ?? 0;
@@ -553,7 +556,7 @@ export class Jev implements AskClient {
       } catch (error) {
         if (!(error instanceof JevError) || error.kind !== "auth") throw error;
         if (error instanceof SplitRefusal) collect(error.completed);
-        if (!Object.keys(merged.answers!).length) throw error;
+        if (!completed) throw error;
         throw new SplitRefusal(error instanceof SplitRefusal ? error.refusal : error, merged);
       }
     }
