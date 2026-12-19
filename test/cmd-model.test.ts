@@ -160,14 +160,17 @@ await testAsync("cmd-model: manual Git aliases need an explicit model when a hoo
           `alias.lint=!"${process.execPath}" --experimental-strip-types hook.mjs ${command} --fail-on error ${flags}`, "lint"], { encoding: "utf8" });
         return { status: result.status, log: result.stderr, sent: readFileSync("sent", "utf8") };
       };
-      const ambiguous = alias();
-      assert.equal(ambiguous.status, 3);
-      assert.match(ambiguous.log, /--model/);
-      assert.equal(ambiguous.sent, "");
+      const checkImplicitAlias = () => {
+        const ambiguous = alias();
+        assert.equal(ambiguous.status, 3);
+        assert.match(ambiguous.log, /--model/);
+        assert.equal(ambiguous.sent, "");
+      };
+      checkImplicitAlias();
       assert.match(alias("--model " + cloudModel).sent, /aiplatform\.googleapis\.com/);
       for (const mode of [[], ["--cloud-hook"]]) {
         assert.equal((await cli(["init", "--" + hook, ...mode, "--force", "--json"])).code, 0);
-        assert.equal(alias().sent, "");
+        checkImplicitAlias();
         assert.match(alias("--model " + cloudModel).sent, /aiplatform\.googleapis\.com/);
       }
     }
