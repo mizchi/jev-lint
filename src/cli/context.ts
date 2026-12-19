@@ -47,11 +47,14 @@ export interface Context {
   cachePath: string | null;
 }
 
-export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false }: { migrate?: boolean; precommit?: boolean } = {}): Context | null | undefined {
+export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false, prepush = false }: {
+  migrate?: boolean; precommit?: boolean; prepush?: boolean;
+} = {}): Context | null | undefined {
   const skipCloudHook = (loaded?: LoadedConfig) => {
     if (!opts.cloudHook) return false;
-    const { model } = resolveModelSelection(opts.model, loaded?.config);
-    return model ? !isCloudModel(model) : loaded?.errors.length === 0;
+    const { model, source } = resolveModelSelection(opts.model, loaded?.config);
+    if (loaded?.errors.length !== 0 && source !== "option" && source !== "config") return false;
+    return !isCloudModel(model);
   };
   // Parsed defaults cannot reveal which flags were passed. Both the config
   // and the cache environment override must preserve explicit CLI choices.
@@ -84,6 +87,10 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   if (configErrors.length > 0) return null;
   for (const w of configWarnings) log(`config warning: ${w}`);
   applyConfig(opts, config, explicit);
+  if ((precommit || prepush) && !opts.cloudHook && isCloudModel(opts.model)) {
+    const legacyHook = process.env.GIT_PREFIX !== undefined && opts.failOn === "error" && !explicit.has("--model");
+    if (process.env.JEV_LINT_API_KEY_HOOK === "1" || legacyHook) return undefined;
+  }
   if (precommit && config.hooks?.precommit) {
     Object.assign(opts, { ruleSettings: precommitRules(config) });
     if (!opts.quiet) log(`using hooks.precommit rules (${config.hooks.precommit.extends ? "extends" : "independent"})`);

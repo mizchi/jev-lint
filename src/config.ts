@@ -595,7 +595,9 @@ if [ ! -x "${cli}" ]; then
 fi` : `if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$OPENROUTER_API_KEY" ] && [ -z "$GEMINI_API_KEY" ]; then
   echo "jev-lint: no API key in the environment, skipping the ${review}" >&2
   exit 0
-fi`;
+fi
+unset JEV_LINT_GOOGLE_CLOUD_PROJECT
+export JEV_LINT_API_KEY_HOOK=1`;
   const run = (args: string) => `${cli} ${args} --fail-on error${cloud ? " --cloud-hook" : ""}`;
   return { setup, run };
 }
