@@ -568,18 +568,25 @@ export function cloudGrant(hook: string): string {
 }
 
 export function hookShim(): string {
+  return worktreeShim(apiKeyHookEnvironment);
+}
+
+function worktreeShim(environment: string): string {
   return shimWith(`grant=$(git rev-parse --git-path "${cloudGrant('${hook##*/}')}" 2>/dev/null) || grant=
 if [ -f "$grant" ]; then
   export JEV_LINT_CLOUD_HOOK=1
 else
   unset JEV_LINT_CLOUD_HOOK
-  ${apiKeyHookEnvironment.replaceAll("\n", "\n  ")}
+  ${environment.replaceAll("\n", "\n  ")}
 fi
 `);
 }
 
 export function isLegacyShim(installed: string): boolean {
-  return ["", "export JEV_LINT_CLOUD_HOOK=1\n", apiKeyHookEnvironment + "\n"].some(setup => installed === shimWith(setup));
+  const adcEnvironment = "unset JEV_LINT_GOOGLE_CLOUD_PROJECT\nexport JEV_LINT_API_KEY_HOOK=1";
+  return installed === worktreeShim(adcEnvironment)
+    || ["", "export JEV_LINT_CLOUD_HOOK=1\n", apiKeyHookEnvironment + "\n", adcEnvironment + "\n"]
+      .some(setup => installed === shimWith(setup));
 }
 
 function shimWith(setup: string): string {

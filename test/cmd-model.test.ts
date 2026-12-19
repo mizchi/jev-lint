@@ -249,11 +249,16 @@ exec "${process.execPath}" --experimental-strip-types hook.mjs "$@"
       execFileSync("sh", [`.git/hooks/${hook}`], { stdio: "pipe" });
       assert.equal(readFileSync("npx-cloud", "utf8"), "");
       assert.equal(readFileSync("sent", "utf8"), "");
+      const shim = `.git/hooks/${hook}`;
+      const adcShim = readFileSync(shim, "utf8").replace(" JEV_LINT_GOOGLE_ACCESS_TOKEN", "");
+      writeFileSync(shim, adcShim);
+      assert.equal((await cli(["init", `--${hook}`, "--force", "--json"])).code, 0);
       const command = hook === "pre-commit" ? "review --staged" : "commits '@{upstream}..HEAD'";
       writeFileSync(`.jev-lint/hooks/${hook}`, `#!/bin/sh\nnpx -y jev-lint ${command} --fail-on error || [ "$?" -eq 3 ]\n`);
       process.env.JEV_LINT_MODEL = cloudModel;
       writeFileSync(".jev-lint.yaml", rules);
       git("hook", "run", hook);
+      assert.equal(readFileSync("npx-cloud", "utf8"), "");
       assert.equal(readFileSync("sent", "utf8"), "");
       assert.equal(existsSync("calls"), false);
       writeFileSync(".jev-lint.yaml", "model: google:gemini-decision-2\napiKeyEnv: JEV_TEST_GOOGLE_KEY\n" + rules);
