@@ -357,7 +357,7 @@ export class Jev implements AskClient {
 
   protected estimateUsd(tokens: number): number { return (tokens / 1_000_000) * USD_PER_MTOK; }
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
-  protected waitForRequest(ms: number): Promise<void> { return this.control.wait(ms); }
+  protected waitForRequest(ms: number, signal?: AbortSignal): Promise<void> { return this.control.wait(ms, signal); }
   protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
   protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
@@ -383,31 +383,31 @@ export class Jev implements AskClient {
     // `rateLimitRetries` for the server saying "not now". A 429 is answered
     // in 20 ms upstream and means nothing about the request, so it is
     // counted, waited out at a lower rate, and sent again.
+    const signal = untilRefused ? AbortSignal.any([this.control.signal, untilRefused]) : this.control.signal;
     let attempt = 0;
     let limited = 0;
     const retry = async (error: JevError, retryAfter: string | null = null) => {
-      this.control.signal.throwIfAborted();
+      signal.throwIfAborted();
       if (error.kind !== "transient" || attempt >= this.retries) throw error;
       this.retried += 1;
-      await backoff(attempt++, retryAfter, this.control);
+      await this.control.wait(backoff(attempt++, retryAfter), signal);
     };
     for (;;) {
-      untilRefused?.throwIfAborted();
+      signal.throwIfAborted();
       let transport: typeof fetch;
       try {
-        transport = await this.beforeRequest(this.control.signal) ?? this.transport;
+        transport = await this.beforeRequest(signal) ?? this.transport;
       } catch (cause) {
-        this.control.signal.throwIfAborted();
+        signal.throwIfAborted();
         if (cause instanceof JevError) await retry(cause);
         else if (cause instanceof DOMException && cause.name === "TimeoutError") {
           await retry(new JevError("Request preparation timed out", { kind: "transient", cause }));
         } else throw cause;
         continue;
       }
-      await this.pacer.take(estimated, this.control.signal);
-      untilRefused?.throwIfAborted();
-      await this.control.authorize(estimated, this.estimateUsd(estimated));
-      untilRefused?.throwIfAborted();
+      await this.pacer.take(estimated, signal);
+      await this.control.authorize(estimated, this.estimateUsd(estimated), signal);
+      signal.throwIfAborted();
       const started = Date.now();
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), this.timeoutMs);
@@ -420,11 +420,11 @@ export class Jev implements AskClient {
             "content-type": "application/json",
           },
           body,
-          signal: AbortSignal.any([ac.signal, this.control.signal]),
+          signal: AbortSignal.any([ac.signal, signal]),
         });
       } catch (err: unknown) {
         clearTimeout(timer);
-        this.control.signal.throwIfAborted();
+        signal.throwIfAborted();
         if (err instanceof JevError && err.kind === "auth") throw err;
         await retry(new JevError(`network: ${String(err).slice(0, 200)}`, { kind: "transient" }));
         continue;
@@ -434,7 +434,7 @@ export class Jev implements AskClient {
       try {
         text = await res.text();
       } catch (cause) {
-        this.control.signal.throwIfAborted();
+        signal.throwIfAborted();
         readError = new JevError(`HTTP ${res.status}: could not read response body`, {
           cause,
           status: res.status,
@@ -472,7 +472,7 @@ export class Jev implements AskClient {
         this.rateLimited += 1;
         if (limited === this.rateLimitRetries) throw failure;
         limited += 1;
-        await rateLimitWait(limited, this.rateLimitWaitMs, res.headers.get("retry-after"), this.control);
+        await this.control.wait(rateLimitWait(limited, this.rateLimitWaitMs, res.headers.get("retry-after")), signal);
         continue;
       }
       if (res.status >= 500) failure.kind = "transient";
@@ -516,12 +516,11 @@ export class Jev implements AskClient {
  * growing by half per repeat, jittered so a burst of refused requests does
  * not come back as a burst, capped at 5 s.
  */
-function rateLimitWait(nth: number, baseMs: number, retryAfter?: string | null, control = new RequestControl()): Promise<void> {
+function rateLimitWait(nth: number, baseMs: number, retryAfter: string | null): number {
   const hinted = retryAfter ? Number.parseFloat(retryAfter) * 1000 : Number.NaN;
-  const wait = Number.isFinite(hinted)
+  return Number.isFinite(hinted)
     ? hinted
     : Math.min(5_000, baseMs * 1.5 ** (nth - 1)) * (0.5 + Math.random());
-  return control.wait(wait);
 }
 
 /** The API answers in JSON; a body that opens with markup came from something in front of it. */
@@ -529,12 +528,11 @@ function isHtml(body: string): boolean {
   return /^\s*</.test(body);
 }
 
-function backoff(attempt: number, retryAfter?: string | null, control = new RequestControl()): Promise<void> {
+function backoff(attempt: number, retryAfter: string | null): number {
   const hinted = retryAfter ? Number.parseFloat(retryAfter) * 1000 : Number.NaN;
-  const wait = Number.isFinite(hinted)
+  return Number.isFinite(hinted)
     ? hinted
     : Math.min(20_000, 500 * 2 ** attempt) * (0.5 + Math.random());
-  return control.wait(wait);
 }
 
 /** Bounded-concurrency map that preserves input order. */

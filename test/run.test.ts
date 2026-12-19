@@ -12,6 +12,7 @@ import { SHIPPED_CUSTOM_LANGUAGES } from "../src/types.ts";
 import { decide, blocks, gate } from "../src/gate.ts";
 import { Jev, JevError } from "../src/jev.ts";
 import { Gemini } from "../src/gemini.ts";
+import { Clef } from "../src/clef.ts";
 import { OpenRouter } from "../src/openrouter.ts";
 import { buildQuestion } from "../src/questions.ts";
 import { formatGithub, formatJson, formatPretty } from "../src/report.ts";
@@ -480,19 +481,21 @@ await testAsync("run: commits mode judges a range with the commit rules only, an
 await testAsync("run: a refusal stops a second batch waiting for permission but not a later run", async () => {
   const { run } = await import("../src/run.ts");
   const rule = scoreRule({ id: "r", rule: { kind: "function_declaration" } });
-  for (const Provider of [Jev, Gemini, OpenRouter]) {
-    let release!: () => void, sends = 0, waiting = false;
-    const firstDone = new Promise<void>(resolve => { release = resolve; });
+  for (const Provider of [Jev, Gemini, OpenRouter, Clef]) {
+    let sends = 0, waiting = false;
+    const controller = new AbortController();
     const client = new Provider({
-      apiKey: randomUUID(), requestIntervalMs: 0,
+      apiKey: randomUUID(), accountId: "test", requestIntervalMs: 0, signal: controller.signal,
       beforeSend: async ({ request }) => {
-        if (request === 2) { waiting = true; await firstDone; }
+        if (request === 2) { waiting = true; await new Promise<void>(() => {}); }
       },
       fetch: async () => { sends++; return new Response(null, { status: 401 }); },
     });
     const options = { rules: [rule], paths: ["rules/typescript/fn-name-promises/fixtures"], cachePath: null, client };
-    const result = await run({ ...options, concurrency: 2, onProgress: () => release() });
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    const result = await run({ ...options, concurrency: 2 }).finally(() => clearTimeout(timeout));
     assert.ok(waiting);
+    assert.ok(!controller.signal.aborted, `${Provider.name} waited for external cancellation`);
     assert.equal(sends, 1, Provider.name);
     assert.equal(result.errors?.length, 1);
     assert.equal(result.stats.missing, result.subjects.length);

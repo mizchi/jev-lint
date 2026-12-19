@@ -32,8 +32,8 @@ export class RequestControl {
     this.signal = signals.length ? AbortSignal.any(signals) : new AbortController().signal;
   }
 
-  async authorize(tokens: number, usd: number): Promise<void> {
-    this.signal.throwIfAborted();
+  async authorize(tokens: number, usd: number, signal = this.signal): Promise<void> {
+    signal.throwIfAborted();
     if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
     const budget = this.options.budget;
     if (this.requests + 1 > (budget?.maxRequests ?? Infinity) || this.tokens + tokens > (budget?.maxInputTokens ?? Infinity)
@@ -44,19 +44,20 @@ export class RequestControl {
     const permit = Object.freeze({ request: this.requests, estimatedInputTokens: tokens, estimatedUsd: usd });
     if (this.options.beforeSend) {
       await new Promise<void>((resolve, reject) => {
-        const aborted = () => reject(this.signal.reason);
-        this.signal.addEventListener("abort", aborted, { once: true });
-        Promise.resolve().then(() => this.options.beforeSend!(permit))
-          .then(resolve, reject).finally(() => this.signal.removeEventListener("abort", aborted));
-        if (this.signal.aborted) aborted();
+        const aborted = () => reject(signal.reason);
+        signal.addEventListener("abort", aborted, { once: true });
+        Promise.resolve().then(() => { signal.throwIfAborted(); return this.options.beforeSend!(permit); })
+          .then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
+        if (signal.aborted) aborted();
       });
     }
-    this.signal.throwIfAborted();
+    signal.throwIfAborted();
     if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
   }
 
-  async wait(ms: number): Promise<void> {
-    await delay(ms, undefined, { signal: this.signal });
+  async wait(ms: number, signal = this.signal): Promise<void> {
+    try { await delay(ms, undefined, { signal }); }
+    catch (error) { signal.throwIfAborted(); throw error; }
   }
 
   settle(estimatedTokens: number, actualTokens: number, actualUsd: number, estimatedUsd: number): void {
