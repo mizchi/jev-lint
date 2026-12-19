@@ -361,7 +361,6 @@ export class Jev implements AskClient {
     const body = JSON.stringify({ model: this.model, state, questions });
     if (this.onRequest) this.onRequest(body);
 
-    let last = new JevError("no attempt made");
     const estimated = estimateTokens({ model: this.model, state, questions });
 
     // Two budgets: `retries` for failures of the request (network, 5xx),
@@ -370,8 +369,24 @@ export class Jev implements AskClient {
     // counted, waited out at a lower rate, and sent again.
     let attempt = 0;
     let limited = 0;
+    const retry = async (error: JevError, retryAfter: string | null = null) => {
+      this.control.signal.throwIfAborted();
+      if (error.kind !== "transient" || attempt >= this.retries) throw error;
+      this.retried += 1;
+      await backoff(attempt++, retryAfter, this.control);
+    };
     for (;;) {
-      const transport = await this.beforeRequest(this.control.signal) ?? this.transport;
+      let transport: typeof fetch;
+      try {
+        transport = await this.beforeRequest(this.control.signal) ?? this.transport;
+      } catch (cause) {
+        this.control.signal.throwIfAborted();
+        if (cause instanceof JevError) await retry(cause);
+        else if (cause instanceof DOMException && cause.name === "TimeoutError") {
+          await retry(new JevError("Request preparation timed out", { kind: "transient", cause }));
+        } else throw cause;
+        continue;
+      }
       await this.pacer.take(estimated, this.control.signal);
       await this.control.authorize(estimated, this.estimateUsd(estimated));
       const started = Date.now();
@@ -392,27 +407,24 @@ export class Jev implements AskClient {
         clearTimeout(timer);
         this.control.signal.throwIfAborted();
         if (err instanceof JevError && err.kind === "auth") throw err;
-        last = new JevError(`network: ${String(err).slice(0, 200)}`, { kind: "transient" });
-        if (attempt === this.retries) break;
-        attempt += 1;
-        this.retried += 1;
-        await backoff(attempt - 1, null, this.control);
+        await retry(new JevError(`network: ${String(err).slice(0, 200)}`, { kind: "transient" }));
         continue;
       }
-      let text: string;
+      let text = "";
+      let readError: JevError | undefined;
       try {
         text = await res.text();
       } catch (cause) {
         this.control.signal.throwIfAborted();
-        throw new JevError(`HTTP ${res.status}: could not read response body`, {
+        readError = new JevError(`HTTP ${res.status}: could not read response body`, {
           cause,
           status: res.status,
-          kind: Jev.classify(res.status, ""),
+          kind: res.ok ? "transient" : Jev.classify(res.status, ""),
         });
       } finally {
         clearTimeout(timer);
       }
-      if (res.ok) {
+      if (res.ok && !readError) {
         const parsed = JSON.parse(text);
         if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new JevError("invalid response envelope");
         if (parsed.usage !== undefined) {
@@ -432,26 +444,21 @@ export class Jev implements AskClient {
       }
 
       const proxied = res.status === 403 && isHtml(text) ? " (an HTML page, not from the API: a proxy or firewall refused this request by its content)" : "";
-      last = new JevError(`HTTP ${res.status}${proxied}: ${this.httpErrorDetail(res.status, text)}`, {
+      const failure = readError ?? new JevError(`HTTP ${res.status}${proxied}: ${this.httpErrorDetail(res.status, text)}`, {
         status: res.status,
         kind: Jev.classify(res.status, text),
       });
       if (res.status === 429) {
         this.pacer.throttled();
         this.rateLimited += 1;
-        if (limited === this.rateLimitRetries) break;
+        if (limited === this.rateLimitRetries) throw failure;
         limited += 1;
         await rateLimitWait(limited, this.rateLimitWaitMs, res.headers.get("retry-after"), this.control);
         continue;
       }
-      const transient = res.status >= 500;
-      if (!transient || attempt === this.retries) break;
-      last.kind = "transient";
-      attempt += 1;
-      this.retried += 1;
-      await backoff(attempt - 1, res.headers.get("retry-after"), this.control);
+      if (res.status >= 500) failure.kind = "transient";
+      await retry(failure, res.headers.get("retry-after"));
     }
-    throw last;
   }
 
   /**
