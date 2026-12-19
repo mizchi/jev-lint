@@ -563,8 +563,26 @@ export function applyConfig(
 const apiKeyHookEnvironment = `unset JEV_LINT_GOOGLE_CLOUD_PROJECT JEV_LINT_GOOGLE_ACCESS_TOKEN
 export JEV_LINT_API_KEY_HOOK=1`;
 
-export function hookShim(cloud: boolean | null = false): string {
-  const setup = cloud === null ? "" : (cloud ? "export JEV_LINT_CLOUD_HOOK=1" : apiKeyHookEnvironment) + "\n";
+export function cloudGrant(hook: string): string {
+  return `jev-lint-cloud-${hook}`;
+}
+
+export function hookShim(): string {
+  return shimWith(`grant=$(git rev-parse --git-path "${cloudGrant('${hook##*/}')}" 2>/dev/null) || grant=
+if [ -f "$grant" ]; then
+  export JEV_LINT_CLOUD_HOOK=1
+else
+  unset JEV_LINT_CLOUD_HOOK
+  ${apiKeyHookEnvironment.replaceAll("\n", "\n  ")}
+fi
+`);
+}
+
+export function isLegacyShim(installed: string): boolean {
+  return ["", "export JEV_LINT_CLOUD_HOOK=1\n", apiKeyHookEnvironment + "\n"].some(setup => installed === shimWith(setup));
+}
+
+function shimWith(setup: string): string {
   return `#!/bin/sh
 # jev-lint hook shim, written by \`jev-lint init\`. The hook itself is
 # \`.jev-lint/hooks/<name>\` in the repository, where it can be reviewed.

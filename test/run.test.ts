@@ -504,6 +504,25 @@ await testAsync("run: a split refusal keeps completed findings and caches only t
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
+await testAsync("run: a split refusal counts unusable and unanswered verdicts together", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = mkdtempSync(join(tmpdir(), "jev-missing-"));
+  try {
+    writeFileSync(join(cwd, "queries.sql"), ["First", "Second", "Third"].map((name, i) => `-- name: ${name} :one\nSELECT ${i};\n`).join(""));
+    const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+      const ids = Object.keys(JSON.parse(String(init?.body)).questions);
+      if (ids.length === 3) return new Response("max_tokens_exceeded", { status: 400 });
+      if (ids.length === 1) return new Response(null, { status: 401 });
+      return Response.json({ answers: { [ids[0]]: null, [ids[1]]: { type: "noul", noul: 0.9 } } });
+    } });
+    const result = await run({ cwd, rules: [blockRule()], paths: ["queries.sql"], cachePath: null, client });
+    assert.equal(result.findings.length, 1);
+    assert.equal(result.stats.missing, 2);
+    assert.equal(result.errors?.[0].subjects, 2);
+    assert.match(result.errors![0].error, /401/);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
 await testAsync("run: a refusal stops a second batch waiting for permission but not a later run", async () => {
   const { run } = await import("../src/run.ts");
   const rule = scoreRule({ id: "r", rule: { kind: "function_declaration" } });
@@ -828,6 +847,54 @@ await testAsync("run: a change finding no directive accounts for is retracted, n
   }
 });
 
+for (const phase of ["attribute", "explain"]) {
+  await testAsync(`run: a split ${phase} refusal reports the cause once and preserves completed results`, async () => {
+    const { run } = await import("../src/run.ts");
+    const cwd = changeFixture();
+    try {
+      const rules = ["first", "second"].map(id => phase === "attribute" ? changeRule({ id })
+        : commitRule({ id, explain: { a: "Unsupported", b: "Overstated" } }));
+      let pages = 0;
+      const client = new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+        const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+        const ids = Object.keys(questions), first = questions[ids[0]];
+        if (first.type !== "choice" && !isDirectiveQuestion(first)) {
+          return Response.json({ answers: Object.fromEntries(ids.map(id => [id, { type: "noul", noul: 0.9 }])) });
+        }
+        if (ids.length > (phase === "attribute" ? 2 : 1)) return new Response("max_tokens_exceeded", { status: 400 });
+        if (++pages > 1) return new Response(null, { status: 401 });
+        const answer = phase === "attribute" ? { type: "noul", noul: 0.1 } : { type: "choice", choice: "a", confidence: 1 };
+        return Response.json({ answers: Object.fromEntries(ids.map(id => [id, answer])) });
+      } });
+      const result = await run({ cwd, client, rules, paths: [], commits: { range: "HEAD" }, explain: true, cachePath: null });
+      assert.equal(pages, 2);
+      assert.equal(result.findings.length, phase === "attribute" ? 1 : 2);
+      if (phase === "explain") assert.equal(result.findings.filter(f => f.explanation?.choice === "a").length, 1);
+      assert.equal(result.errors?.length, 1);
+      assert.match(result.errors![0].error, new RegExp(phase + ":.*401"));
+    } finally { rmSync(cwd, { recursive: true, force: true }); }
+  });
+}
+
+await testAsync("run: concurrent explanation refusals report one cause and keep unrelated errors", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = mkdtempSync(join(tmpdir(), "jev-explain-"));
+  try {
+    for (let i = 0; i < 3; i++) writeFileSync(join(cwd, i + ".sql"), `-- name: Query :one\nSELECT ${i};\n`);
+    let explanations = 0;
+    const client = new Jev({ apiKey: randomUUID(), retries: 0, fetch: async (_, init) => {
+      const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+      if (Object.values(questions)[0].type === "choice") return new Response(null, { status: ++explanations === 1 ? 503 : 401 });
+      return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "noul", noul: 0.9 }])) });
+    } });
+    const rule = blockRule({ explain: { a: "Unsupported", b: "Overstated" } });
+    const result = await run({ cwd, client, rules: [rule], paths: ["."], group: "file", explain: true, cachePath: null });
+    assert.equal(result.findings.length, 3);
+    assert.equal(result.errors?.filter(e => /503/.test(e.error)).length, 1);
+    assert.equal(result.errors?.filter(e => /401/.test(e.error)).length, 1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
 await testAsync("run: a refused explanation cannot turn an unsupported change into a violation", async () => {
   const { run } = await import("../src/run.ts");
   const cwd = changeFixture();
@@ -859,6 +926,41 @@ await testAsync("run: a refusal still lets an empty instruction list retract a c
     assert.equal(result.stats.missing, 1);
     assert.equal(result.stats.reported, 0);
     assert.equal(result.errors?.length, 1);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+await testAsync("run: a proxy block during attribution lets the next check retract an unrelated finding", async () => {
+  const { run } = await import("../src/run.ts");
+  const cwd = tempRepo([
+    { message: "First", files: { "AGENTS.md": AGENTS_MD, "a.ts": "export const a = 1;" } },
+    { message: "Second", files: { "b.ts": "export const b = 2;" } },
+  ]);
+  try {
+    for (const type of ["application/json", "text/html"]) {
+      let verdicts = 0, pending = false, checks = 0;
+      const client = new Jev({ apiKey: randomUUID(),
+        beforeSend: async () => {
+          if (verdicts !== 2) return;
+          if (pending) await new Promise<void>(resolve => setImmediate(resolve));
+          pending = true;
+        },
+        fetch: async (_, init) => {
+          const questions: Record<string, Question> = JSON.parse(String(init?.body)).questions;
+          const attribution = isDirectiveQuestion(Object.values(questions)[0]);
+          if (!attribution) verdicts++;
+          else if (++checks === 1) return new Response(type === "text/html" ? "Request blocked" : "{}", {
+            status: 403, headers: { "content-type": type },
+          });
+          return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id =>
+            [id, { type: "noul", noul: attribution ? 0.1 : 0.9 }])) });
+        },
+      });
+      const result = await run({ cwd, client, rules: [changeRule()], paths: [], commits: { range: "HEAD" }, cachePath: null });
+      assert.equal(result.errors?.length, 1);
+      assert.match(result.errors![0].error, /attribute:.*403/);
+      assert.equal(checks, type === "text/html" ? 2 : 1, type);
+      assert.equal(result.findings.length, type === "text/html" ? 1 : 2, type);
+    }
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 

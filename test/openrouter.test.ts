@@ -1,5 +1,7 @@
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
+import { mock } from "node:test";
+import { abortable } from "../src/request-control.ts";
 import { OpenRouter } from "../src/openrouter.ts";
 import { JevError, requestSession } from "../src/jev.ts";
 import { readAnswer, readChoice } from "../src/questions.ts";
@@ -107,41 +109,88 @@ await testAsync("openrouter: a refusal releases all queued pacing slots for a la
   assert.equal(sends, 2);
 });
 
-await testAsync("openrouter: cancelling consent frees the slot for a waiting request", async () => {
-  const stop = new AbortController();
-  let sends = 0, started!: () => void;
-  const waiting = new Promise<void>(resolve => { started = resolve; });
-  const client = new OpenRouter({
-    apiKey: randomUUID(), requestIntervalMs: 5000,
-    beforeSend: async ({ request }) => {
-      if (request === 1) { started(); await new Promise<void>(() => {}); }
-    },
-    fetch: async () => { sends++; return Response.json(response()); },
-  });
-  const cancelled = client.ask({}, questions, stop.signal);
-  await waiting;
-  const next = client.ask({}, questions, AbortSignal.timeout(500));
+class TimedRouter extends OpenRouter {
+  protected override waitForRequest(ms: number, signal?: AbortSignal) {
+    return abortable(new Promise<void>(resolve => setTimeout(resolve, ms)), signal);
+  }
+}
+
+async function advance(ms: number) {
+  mock.timers.tick(ms);
   await new Promise<void>(resolve => setImmediate(resolve));
-  stop.abort();
-  await assert.rejects(cancelled, /abort/i);
+}
+
+async function withDelayedConsent(check: (requests: {
+  ask: () => Promise<unknown>; first: Promise<unknown>; allow: () => void; cancel: () => Promise<void>;
+  denyNext: () => void; sends: () => number;
+}) => Promise<void>) {
+  mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  try {
+    let sends = 0, deny = false, allow!: () => void;
+    const permission = new Promise<void>(resolve => { allow = resolve; });
+    const stop = new AbortController();
+    const client = new TimedRouter({
+      apiKey: randomUUID(), requestIntervalMs: 100,
+      beforeSend: async ({ request }) => {
+        if (request === 1) await permission;
+        if (deny) { deny = false; throw new Error("denied"); }
+      },
+      fetch: async () => { sends++; return Response.json(response()); },
+    });
+    const first = client.ask({}, questions, stop.signal);
+    await advance(0);
+    await check({ first, allow, ask: () => client.ask({}, questions), sends: () => sends,
+      denyNext: () => { deny = true; },
+      cancel: async () => { stop.abort(); await assert.rejects(first, /abort/i); },
+    });
+    assert.equal(sends, 2);
+  } finally { mock.timers.reset(); }
+}
+
+async function checkInterval(next: Promise<unknown>, sends: () => number, elapsed = 0) {
+  await advance(0);
+  await advance(99 - elapsed);
+  assert.equal(sends(), 1);
+  await advance(1);
   await next;
-  await assert.rejects(client.ask({}, questions, AbortSignal.timeout(20)), /timeout/i);
-  assert.equal(sends, 1);
+}
+
+for (const expired of [false, true]) {
+  await testAsync(`openrouter: cancelling ${expired ? "an expired" : "a pending"} slot preserves the next send interval`, async () => {
+    await withDelayedConsent(async ({ ask, cancel, sends }) => {
+      const second = ask();
+      await advance(0);
+      if (expired) { await advance(100); await second; }
+      await cancel();
+      await advance(0);
+      assert.equal(sends(), 1);
+      await second;
+      await checkInterval(ask(), sends);
+    });
+  });
+}
+
+await testAsync("openrouter: a denial leaves the preceding delayed send's interval intact", async () => {
+  await withDelayedConsent(async ({ ask, first, allow, denyNext, sends }) => {
+    await advance(90);
+    allow();
+    await first;
+    denyNext();
+    const denied = assert.rejects(ask(), /denied/);
+    await advance(0);
+    await advance(10);
+    await denied;
+    await checkInterval(ask(), sends, 10);
+  });
 });
 
-await testAsync("openrouter: releasing an older slot keeps a later send paced", async () => {
-  const stop = new AbortController();
-  let sends = 0;
-  const client = new OpenRouter({ apiKey: randomUUID(), requestIntervalMs: 150,
-    beforeSend: async ({ request }) => { if (request === 1) await new Promise<void>(() => {}); },
-    fetch: async () => { sends++; return Response.json(response()); },
+await testAsync("openrouter: late consent rechecks spacing after a newer request has sent", async () => {
+  await withDelayedConsent(async ({ ask, first, allow, sends }) => {
+    await advance(100);
+    await ask();
+    allow();
+    await checkInterval(first, sends);
   });
-  const pending = client.ask({}, questions, stop.signal);
-  await client.ask({}, questions);
-  stop.abort();
-  await assert.rejects(pending, /abort/i);
-  await assert.rejects(client.ask({}, questions, AbortSignal.timeout(20)), /timeout/i);
-  assert.equal(sends, 1);
 });
 
 await testAsync("openrouter: retries honor native pacing and queued requests honor cancellation", async () => {

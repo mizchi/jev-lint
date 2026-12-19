@@ -27,10 +27,12 @@ To refresh an existing hook, review any local edits
 and repeat the corresponding `init` command with `--force`.
 
 Each command writes a tracked hook at `.jev-lint/hooks/<name>` and a
-shim at `<git hooks dir>/<name>`. The shim records the mode chosen at
-installation. A generated Cloud hook needs a Cloud-enabled shim to run,
-so checking out a Cloud hook after an ordinary installation skips Cloud
-review. Install each hook with `--cloud-hook` to enable it locally.
+shim at `<git hooks dir>/<name>`. Run `init` with `--cloud-hook` for each
+hook in each worktree that should use Cloud. The shim checks for a local
+file at `git rev-parse --git-path jev-lint-cloud-<name>` before enabling
+Cloud. Repositories sharing a hooks directory and linked worktrees keep
+separate permissions. Reinstalling a hook without `--cloud-hook` and with
+`--force` revokes its permission in the current worktree.
 
 Both paths are asked of git (`git rev-parse --git-path hooks`, `git
 rev-parse --show-toplevel`) rather than assumed to be `.git/hooks` and the
@@ -48,9 +50,10 @@ mismatch stops installation with exit 2. Review local edits before using
 
 Use `--force` to refresh an older installation or change modes. It
 regenerates the tracked hook and updates an unmodified jev-lint shim.
-For a custom shim or a hook owned by another manager, `init` leaves the
-file in place and prints the line to add. For example, a default install
-prints the following command.
+After replacing a shared older shim, repeat the Cloud installation in
+each checkout that needs it. For a custom shim or a hook owned by another
+manager, `init` leaves the file in place and prints the line to add.
+For example, a default install prints the following command.
 
 ```
 .git/hooks/pre-commit already exists and was left alone; add this line to it:

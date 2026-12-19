@@ -31,6 +31,45 @@ await testAsync("request-control: authorize enforces budgets and releases a deni
   await assert.rejects(control.authorize(1, 0), /budget/);
 });
 
+await testAsync("request-control: cancellation before authorize completes releases the permit", async () => {
+  const client = new AbortController();
+  const control = new RequestControl({ signal: client.signal, budget: { maxRequests: 1 } });
+  const local = new AbortController();
+  queueMicrotask(() => local.abort(new Error("local stop")));
+  await assert.rejects(control.authorize(1, 0, local.signal), /local stop/);
+  queueMicrotask(() => client.abort(new Error("client stop")));
+  await assert.rejects(control.authorize(1, 0, new AbortController().signal), /client stop/);
+});
+
+await testAsync("request-control: denying a pending charge leaves the exact remaining USD budget", async () => {
+  const stop = new AbortController();
+  const control = new RequestControl({
+    budget: { maxUsd: 0.31 },
+    beforeSend: async ({ request }) => { if (request === 2) await new Promise<void>(() => {}); },
+  });
+  await control.authorize(1, 0.1);
+  const denied = control.authorize(1, 0.2, stop.signal);
+  await assert.rejects(control.authorize(1, 0.02), /budget/);
+  stop.abort(new Error("withdrawn"));
+  await assert.rejects(denied, /withdrawn/);
+  await control.authorize(1, 0.21);
+  await assert.rejects(control.authorize(1, 0.01), /budget/);
+});
+
+await testAsync("request-control: concurrent spending survives a denied reservation", async () => {
+  const stop = new AbortController();
+  const control = new RequestControl({
+    budget: { maxUsd: 1 },
+    beforeSend: async ({ request }) => { if (request === 1) await new Promise<void>(() => {}); },
+  });
+  const denied = control.authorize(1, 0.25, stop.signal);
+  await control.authorize(1, 0.5);
+  stop.abort(new Error("withdrawn"));
+  await assert.rejects(denied, /withdrawn/);
+  await assert.rejects(control.authorize(1, 0.51), /budget/);
+  await control.authorize(1, 0.5);
+});
+
 await testAsync("request-control: refused consent returns only the unsent reservation", async () => {
   const state = { source: "x".repeat(3000) };
   for (const budget of [{ maxRequests: 2 }, { maxInputTokens: 2300 }, { maxUsd: 0.0001 }]) {

@@ -51,6 +51,10 @@ export class Gemini extends Jev {
         headers: { "content-type": "application/json", ...(auth?.headers ?? { "x-goog-api-key": key }) },
         body: JSON.stringify(requestBody(model, original.state, original.questions)),
       });
+      if (auth && response.status === 403 && response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json") {
+        void response.body?.cancel().catch(() => {});
+        throw new JevError("Google Cloud HTTP 403: check Google Cloud credentials and project permissions", { kind: "auth", status: 403 });
+      }
       if (response.status === 401 && auth) {
         void response.body?.cancel().catch(() => {});
         const Refusal = auth.invalidate ? RejectedAdcToken : JevError;
@@ -80,9 +84,9 @@ export class Gemini extends Jev {
   }
   override get endpointIdentity(): string { return this.endpoint; }
   override get usd(): number { return this.estimateUsd(this.inputTokens); }
-  protected override httpErrorDetail(status: number, body: string): string {
+  protected override httpErrorDetail(status: number, body: string, kind = Jev.classify(status, body)): string {
     if (this.cloudProject && (status === 401 || status === 403)) {
-      return Jev.classify(status, body) === "auth" ? "check Google Cloud credentials and project permissions" : "Google Cloud request blocked";
+      return kind === "auth" ? "check Google Cloud credentials and project permissions" : "Google Cloud request blocked";
     }
     return super.httpErrorDetail(status, body);
   }

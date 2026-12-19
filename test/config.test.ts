@@ -573,6 +573,63 @@ await testAsync("config: init --pre-commit fixes a fresh clone -- the body arriv
   }
 });
 
+for (const shared of ["hooksPath", "linked worktree"]) {
+  await testAsync(`config: shared ${shared} keeps Cloud consent local to the checkout and hook`, async () => {
+    const here = process.cwd(), dir = realpathSync(mkdtempSync(join(tmpdir(), "jev-shared hooks-")));
+    const first = join(dir, "first"), second = join(dir, "second");
+    const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], {
+      cwd, stdio: "pipe", env: { ...process.env, JEV_LINT_GOOGLE_CLOUD_PROJECT: "lint-project" },
+    });
+    try {
+      git(dir, "init", "-q", "-b", "main", first);
+      git(first, "commit", "-qm", "Initial", "--allow-empty");
+      git(first, "branch", "base");
+      if (shared === "hooksPath") {
+        git(dir, "clone", "-q", first, second);
+        for (const cwd of [first, second]) git(cwd, "config", "core.hooksPath", join(dir, "shared hooks"));
+      } else {
+        git(first, "worktree", "add", "-q", "-b", "sibling", second);
+        git(second, "branch", "--set-upstream-to=base");
+      }
+      git(first, "branch", "--set-upstream-to=base");
+      for (const cwd of [first, second]) {
+        mkdirSync(join(cwd, "node_modules/.bin"), { recursive: true });
+        writeFileSync(join(cwd, "node_modules/.bin/jev-lint"), "#!/bin/sh\ntouch invoked\n", { mode: 0o755 });
+        mkdirSync(join(cwd, ".jev-lint/hooks"), { recursive: true });
+        writeFileSync(join(cwd, ".jev-lint/hooks/pre-commit"), initialHook(true), { mode: 0o755 });
+        writeFileSync(join(cwd, ".jev-lint/hooks/pre-push"), initialPushHook(true), { mode: 0o755 });
+      }
+      const install = async (cwd: string, hook: string, ...flags: string[]) => {
+        process.chdir(cwd);
+        const res = await runInit(["init", "--" + hook, ...flags]);
+        assert.equal(res.code, 0, res.log);
+      };
+      const ran = (cwd: string, hook: string) => {
+        const marker = join(cwd, "invoked");
+        rmSync(marker, { force: true });
+        git(cwd, "hook", "run", hook);
+        return existsSync(marker);
+      };
+      await install(first, "pre-commit", "--cloud-hook");
+      assert.ok(ran(first, "pre-commit"));
+      assert.equal(ran(second, "pre-commit"), false, "a tracked hook alone must not grant consent");
+      await install(second, "pre-push", "--cloud-hook");
+      assert.ok(ran(second, "pre-push"));
+      assert.equal(ran(second, "pre-commit"), false);
+      assert.equal(ran(first, "pre-push"), false);
+      await install(second, "pre-commit", "--cloud-hook");
+      assert.ok(ran(second, "pre-commit"));
+      await install(first, "pre-commit", "--force");
+      assert.ok(ran(second, "pre-commit"), "refreshing a sibling must not disable this checkout");
+      writeFileSync(join(first, ".jev-lint/hooks/pre-commit"), initialHook(true));
+      assert.equal(ran(first, "pre-commit"), false);
+    } finally {
+      process.chdir(here);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 await testAsync("config: a fresh clone only activates a tracked hook in the requested mode", async () => {
   const here = process.cwd(), dir = mkdtempSync(join(tmpdir(), "jev-hook-mode-"));
   try {

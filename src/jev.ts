@@ -267,6 +267,12 @@ export function requestSession(client: AskClient) {
   };
 }
 
+interface DispatchSlot {
+  release(): void;
+  delay(): number;
+  dispatch(): void;
+}
+
 export class Jev implements AskClient {
   apiKey: string;
   baseUrl: string;
@@ -345,9 +351,9 @@ export class Jev implements AskClient {
    * its content, and every other batch may still be answered. Taking it as
    * `auth` once stopped a run after one batch and left most of it unasked.
    */
-  static classify(status: number, body: string): JevErrorKind {
+  static classify(status: number, body: string, headers?: Headers): JevErrorKind {
     if (status === 400 && body.includes("max_tokens_exceeded")) return "too_big";
-    if (status === 403 && isHtml(body)) return "other";
+    if (status === 403 && (isHtml(body) || headers?.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html")) return "other";
     if (status === 401 || status === 402 || status === 403) return "auth";
     return "other";
   }
@@ -373,9 +379,9 @@ export class Jev implements AskClient {
   protected estimateUsd(tokens: number): number { return (tokens / 1_000_000) * USD_PER_MTOK; }
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
   protected waitForRequest(ms: number, signal?: AbortSignal): Promise<void> { return this.control.wait(ms, signal); }
-  protected reserveSlot?(signal: AbortSignal): Promise<(() => void) | undefined>;
+  protected reserveSlot?(signal: AbortSignal): Promise<DispatchSlot | undefined>;
   protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
-  protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
+  protected httpErrorDetail(_status: number, body: string, _kind?: JevErrorKind): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
 
   protected checkCredentials(): void {
@@ -422,15 +428,21 @@ export class Jev implements AskClient {
         continue;
       }
       await this.pacer.take(estimated, signal);
-      let releaseSlot: (() => void) | undefined;
+      let slot: DispatchSlot | undefined;
       let release: (() => void) | undefined;
       try {
-        if (this.reserveSlot) releaseSlot = await this.reserveSlot(signal);
-        release = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
-        signal.throwIfAborted();
+        if (this.reserveSlot) slot = await this.reserveSlot(signal);
+        const reservation = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
+        release = reservation.release;
+        while (slot) {
+          const delay = slot.delay();
+          if (delay <= 0) break;
+          await this.waitForRequest(delay, signal);
+        }
+        reservation.commit();
       } catch (error) {
         release?.();
-        releaseSlot?.();
+        slot?.release();
         this.pacer.settle(estimated, 0);
         throw error;
       }
@@ -439,6 +451,7 @@ export class Jev implements AskClient {
       const timer = setTimeout(() => ac.abort(), this.timeoutMs);
       let res;
       try {
+        slot?.dispatch();
         res = await transport(`${this.baseUrl}/v1/systemone`, {
           method: "POST",
           headers: {
@@ -461,11 +474,11 @@ export class Jev implements AskClient {
         text = await res.text();
       } catch (cause) {
         signal.throwIfAborted();
-        const htmlBlock = res.status === 403 && res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html";
-        readError = new JevError(`HTTP ${res.status}: could not read response body`, {
+        const timedOut = res.ok && ac.signal.aborted;
+        readError = new JevError(`HTTP ${res.status}: ${timedOut ? "response body timed out" : "could not read response body"}`, {
           cause,
           status: res.status,
-          kind: res.ok ? "transient" : htmlBlock ? "other" : Jev.classify(res.status, ""),
+          kind: res.ok && !timedOut ? "transient" : Jev.classify(res.status, "", res.headers),
         });
       } finally {
         clearTimeout(timer);
@@ -489,10 +502,10 @@ export class Jev implements AskClient {
         return parsed;
       }
 
-      const proxied = res.status === 403 && isHtml(text) ? " (an HTML page, not from the API: a proxy or firewall refused this request by its content)" : "";
-      const failure = readError ?? new JevError(`HTTP ${res.status}${proxied}: ${this.httpErrorDetail(res.status, text)}`, {
-        status: res.status,
-        kind: Jev.classify(res.status, text),
+      const kind = Jev.classify(res.status, text, res.headers);
+      const proxied = res.status === 403 && kind === "other" ? " (an HTML page, not from the API: a proxy or firewall refused this request by its content)" : "";
+      const failure = readError ?? new JevError(`HTTP ${res.status}${proxied}: ${this.httpErrorDetail(res.status, text, kind)}`, {
+        status: res.status, kind,
       });
       if (res.status === 429) {
         this.pacer.throttled();
@@ -526,7 +539,9 @@ export class Jev implements AskClient {
   protected async askParts(state: unknown, questions: Record<string, Question>, size: number, untilRefused?: AbortSignal) {
     const entries = Object.entries(questions);
     const merged: SystemOneResponse = { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
+    let completed = false;
     const collect = (part: SystemOneResponse) => {
+      completed = true;
       Object.assign(merged.answers!, part.answers);
       merged.usage!.input_tokens! += part.usage?.input_tokens ?? 0;
       merged.usage!.output_tokens! += part.usage?.output_tokens ?? 0;
@@ -540,7 +555,7 @@ export class Jev implements AskClient {
       } catch (error) {
         if (!(error instanceof JevError) || error.kind !== "auth") throw error;
         if (error instanceof SplitRefusal) collect(error.completed);
-        if (!Object.keys(merged.answers!).length) throw error;
+        if (!completed) throw error;
         throw new SplitRefusal(error instanceof SplitRefusal ? error.refusal : error, merged);
       }
     }

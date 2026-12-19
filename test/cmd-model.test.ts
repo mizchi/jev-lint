@@ -160,14 +160,17 @@ await testAsync("cmd-model: manual Git aliases need an explicit model when a hoo
           `alias.lint=!"${process.execPath}" --experimental-strip-types hook.mjs ${command} --fail-on error ${flags}`, "lint"], { encoding: "utf8" });
         return { status: result.status, log: result.stderr, sent: readFileSync("sent", "utf8") };
       };
-      const ambiguous = alias();
-      assert.equal(ambiguous.status, 3);
-      assert.match(ambiguous.log, /--model/);
-      assert.equal(ambiguous.sent, "");
+      const checkImplicitAlias = () => {
+        const ambiguous = alias();
+        assert.equal(ambiguous.status, 3);
+        assert.match(ambiguous.log, /--model/);
+        assert.equal(ambiguous.sent, "");
+      };
+      checkImplicitAlias();
       assert.match(alias("--model " + cloudModel).sent, /aiplatform\.googleapis\.com/);
       for (const mode of [[], ["--cloud-hook"]]) {
         assert.equal((await cli(["init", "--" + hook, ...mode, "--force", "--json"])).code, 0);
-        assert.equal(alias().sent, "");
+        checkImplicitAlias();
         assert.match(alias("--model " + cloudModel).sent, /aiplatform\.googleapis\.com/);
       }
     }
@@ -331,6 +334,33 @@ await testAsync("cmd-model: Google Cloud uses local ADC only on cache misses and
     assert.equal((await cli([...cloudArgs, "--group", "file"])).code, 0);
     assert.equal(sent.length, 4);
     assert.notEqual(modelCachePath("cache", cloudModel), modelCachePath("cache", "google:gemini-decision-2"));
+  });
+});
+
+await testAsync("cmd-model: Google Cloud stops queued sends at JSON 403 headers without reading the body", async () => {
+  await project(async () => {
+    stubAdc();
+    let sends = 0, cancelled = false, started!: () => void, allow!: () => void;
+    const waiting = new Promise<void>(resolve => { started = resolve; });
+    const permission = new Promise<void>(resolve => { allow = resolve; });
+    const client = new Gemini({ cloudProject: "lint-project", model: "gemini-decision-2",
+      beforeSend: async ({ request }) => { if (request === 1) { started(); await permission; } },
+      fetch: async () => {
+        if (++sends > 1) return cleanBatch();
+        return new Response(new ReadableStream({
+          pull(controller) { allow(); setImmediate(() => controller.close()); },
+          cancel() { cancelled = true; },
+        }, { highWaterMark: 0 }), { status: 403, headers: { "content-type": "Application/JSON; charset=utf-8" } });
+      },
+    });
+    const session = requestSession(client);
+    const questions = { n: { type: "noul" as const, instructions: {}, criteria: { true: "yes", false: "no" } } };
+    const pending = session.askSplitting({}, questions);
+    await waiting;
+    const results = await Promise.allSettled([pending, session.askSplitting({}, questions)]);
+    assert.equal(sends, 1);
+    assert.ok(cancelled);
+    for (const result of results) assert.ok(result.status === "rejected" && /403/.test(result.reason.message));
   });
 });
 

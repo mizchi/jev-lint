@@ -2,9 +2,9 @@
  * `jev-lint init`: a starter config, or a git hook.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_NAMES, hookShim, initialConfig, initialHook, initialPushHook } from "../config.ts";
+import { CONFIG_NAMES, cloudGrant, hookShim, initialConfig, initialHook, initialPushHook, isLegacyShim } from "../config.ts";
 import { API_KEY_VARS, fromEnv } from "../jev.ts";
 import { loadRules, shippedRulesPath } from "../rules.ts";
 import type { Options, Log } from "./args.ts";
@@ -73,11 +73,14 @@ export function cmdInit(opts: Options, out: Log, log: Log): number {
  */
 export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commit" | "pre-push"): number {
   let hooksDir: string;
+  let grant: string;
   let root: string;
   try {
     // git's own "not a git repository" is caught and reworded below.
-    hooksDir = execFileSync("git", ["rev-parse", "--git-path", "hooks"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-    root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const gitPath = (...args: string[]) => execFileSync("git", ["rev-parse", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
+    hooksDir = gitPath("--git-path", "hooks");
+    grant = gitPath("--git-path", cloudGrant(which));
+    root = gitPath("--show-toplevel");
   } catch {
     log(`not inside a git repository, so there is nowhere to put a ${which} hook`);
     return 2;
@@ -88,22 +91,25 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
   const relBody = `.jev-lint/hooks/${which}`;
 
   const bodyExists = existsSync(body);
-  const shim = hookShim(opts.cloudHook);
+  const shim = hookShim();
+  const granted = existsSync(grant);
   let installed: string | undefined;
   try {
     const file = lstatSync(shimPath, { throwIfNoEntry: false });
     if (file) installed = file.isFile() ? readFileSync(shimPath, "utf8") : "";
   } catch { installed = ""; }
-  const shimIsOurs = installed === shim || installed === hookShim(!opts.cloudHook) || installed === hookShim(null);
+  const legacy = installed !== undefined && isLegacyShim(installed);
+  const shimIsOurs = installed === shim || legacy;
   const writeBody = !bodyExists || opts.force;
-  const writeShim = installed === undefined || (shimIsOurs && installed !== shim && opts.force);
+  const writeShim = installed === undefined || (legacy && opts.force);
 
-  if (shimIsOurs && installed !== shim && !opts.force) {
-    log(`${shimPath} uses a different hook mode. Review ${relBody} and repeat init with --force to update both files.`);
+  if (!opts.force && (legacy || (granted && !opts.cloudHook && installed === shim))) {
+    log(`Review ${relBody} and repeat init with --force to refresh the hook and its local mode.`);
     return 2;
   }
 
-  if (!writeBody && !writeShim) {
+  const enableCloud = opts.cloudHook && !granted;
+  if (!writeBody && !writeShim && !enableCloud) {
     log(`${body} already exists; pass --force to overwrite it`);
     return 2;
   }
@@ -124,8 +130,10 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
       mkdirSync(hooksDir, { recursive: true });
       writeFileSync(shimPath, shim, { mode: 0o755 });
     }
+    if (enableCloud) writeFileSync(grant, "", { flag: "wx" });
+    if (!opts.cloudHook && granted) rmSync(grant);
   } catch (err: unknown) {
-    log(`could not write ${writeBody ? body : shimPath}: ${String(err).slice(0, 160)}`);
+    log(`could not install ${which}: ${String(err).slice(0, 160)}`);
     return 2;
   }
 
@@ -144,7 +152,7 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
     out(`${shimPath} already points at it`);
   } else {
     out(`${shimPath} already exists and was left alone; add this line to it:`);
-    const mode = opts.cloudHook ? "JEV_LINT_CLOUD_HOOK=1 " : "";
+    const mode = opts.cloudHook ? `[ -f "$(git rev-parse --git-path ${cloudGrant(which)})" ] && JEV_LINT_CLOUD_HOOK=1 ` : "";
     out(`  ${mode}"$(git rev-parse --show-toplevel)"/${relBody}`);
   }
   out("");
