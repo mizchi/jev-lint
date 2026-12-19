@@ -144,6 +144,7 @@ npx jev-lint run typescript/fn-name-promises src --model google:gemini-decision-
 ルールを指定する `run` や、ルールを設定した `check` で使える。Gemini では初期ルールの自動選択は使えない。
 Decision 2 を試すには、モデル名を `google:gemini-decision-2` に変更する。
 [モデル別の閾値](docs/reference.md#google-decisions-api)があるのは Decision 1 のみ。
+Decision 2 は [Google Cloud](docs/reference.md#google-cloud) のアプリケーションのデフォルト認証情報（ADC）でも使える。
 [12月の比較](docs/model-comparison-2026-12.md)では Jev と Gemini Decision 1・2 の精度、応答時間、費用をまとめている。
 
 ## 使う

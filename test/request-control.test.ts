@@ -1,5 +1,7 @@
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
 import { Jev } from "../src/jev.ts";
+import { RequestControl } from "../src/request-control.ts";
 import { testAsync } from "./harness.ts";
 
 const questions = { q: { type: "noul" as const, instructions: {}, criteria: { true: "yes", false: "no" } } };
@@ -13,6 +15,81 @@ await testAsync("request-control: consent is checked again for every outbound re
   await assert.rejects(client.ask({}, questions), /withdrawn/);
   assert.equal(sent, 1);
   assert.equal(checked, 2);
+});
+
+await testAsync("request-control: authorize enforces budgets and releases a denied permit", async () => {
+  const blocked = new RequestControl({ budget: { maxRequests: 0 } });
+  await assert.rejects(blocked.authorize(1, 0), /budget/);
+  let allowed = false;
+  const control = new RequestControl({
+    budget: { maxRequests: 1 },
+    beforeSend: async () => { if (!allowed) throw new Error("withdrawn"); },
+  });
+  await assert.rejects(control.authorize(1, 0), /withdrawn/);
+  allowed = true;
+  await control.authorize(1, 0);
+  await assert.rejects(control.authorize(1, 0), /budget/);
+});
+
+await testAsync("request-control: cancellation before authorize completes releases the permit", async () => {
+  const client = new AbortController();
+  const control = new RequestControl({ signal: client.signal, budget: { maxRequests: 1 } });
+  const local = new AbortController();
+  queueMicrotask(() => local.abort(new Error("local stop")));
+  await assert.rejects(control.authorize(1, 0, local.signal), /local stop/);
+  queueMicrotask(() => client.abort(new Error("client stop")));
+  await assert.rejects(control.authorize(1, 0, new AbortController().signal), /client stop/);
+});
+
+await testAsync("request-control: denying a pending charge leaves the exact remaining USD budget", async () => {
+  const stop = new AbortController();
+  const control = new RequestControl({
+    budget: { maxUsd: 0.31 },
+    beforeSend: async ({ request }) => { if (request === 2) await new Promise<void>(() => {}); },
+  });
+  await control.authorize(1, 0.1);
+  const denied = control.authorize(1, 0.2, stop.signal);
+  await assert.rejects(control.authorize(1, 0.02), /budget/);
+  stop.abort(new Error("withdrawn"));
+  await assert.rejects(denied, /withdrawn/);
+  await control.authorize(1, 0.21);
+  await assert.rejects(control.authorize(1, 0.01), /budget/);
+});
+
+await testAsync("request-control: concurrent spending survives a denied reservation", async () => {
+  const stop = new AbortController();
+  const control = new RequestControl({
+    budget: { maxUsd: 1 },
+    beforeSend: async ({ request }) => { if (request === 1) await new Promise<void>(() => {}); },
+  });
+  const denied = control.authorize(1, 0.25, stop.signal);
+  await control.authorize(1, 0.5);
+  stop.abort(new Error("withdrawn"));
+  await assert.rejects(denied, /withdrawn/);
+  await assert.rejects(control.authorize(1, 0.51), /budget/);
+  await control.authorize(1, 0.5);
+});
+
+await testAsync("request-control: refused consent returns only the unsent reservation", async () => {
+  const state = { source: "x".repeat(3000) };
+  for (const budget of [{ maxRequests: 2 }, { maxInputTokens: 2300 }, { maxUsd: 0.0001 }]) {
+    const permits = new Set<number>();
+    let sends = 0;
+    const client = new Jev({
+      apiKey: randomUUID(), budget,
+      beforeSend: async ({ request }) => {
+        assert.ok(!permits.has(request));
+        permits.add(request);
+        if (permits.size === 2) throw new Error("withdrawn");
+      },
+      fetch: async () => { sends++; return Response.json({ answers: {} }); },
+    });
+    await client.ask(state, questions);
+    await assert.rejects(client.ask(state, questions), /withdrawn/);
+    await client.ask(state, questions);
+    await assert.rejects(client.ask(state, questions), /budget/);
+    assert.equal(sends, 2);
+  }
 });
 
 await testAsync("request-control: concurrent requests cannot overspend the request budget", async () => {

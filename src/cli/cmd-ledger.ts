@@ -63,13 +63,15 @@ export function cmdLedger(opts: Options, out: Log, log: Log, { baseDir, cachePat
         const model = answeringModel(standaloneModel(opts, process.cwd()), opts.baseUrl);
         const questionDigest = relationDigest({ q0000: prepareQuestion(DOCUMENT_QUESTION) });
         const live = new Set(input.comparisons.map((c) => documentJudgmentKey(c, questionDigest, model)));
-        summary = run(loadDocumentLedger(resolve(opts.ledger ?? DEFAULT_DOCUMENT_LEDGER)), live, opts.dryRun);
+        const ledger = loadDocumentLedger(resolve(opts.ledger ?? DEFAULT_DOCUMENT_LEDGER), model);
+        for (const key of ledger.keys()) if (ledger.get(key)?.model !== model) live.add(key);
+        summary = run(ledger, live, opts.dryRun);
       } else {
         const dir = opts.ledger ? resolve(opts.ledger) : cachePath;
         if (!dir) throw new Error("the verdict cache is disabled; name a ledger with --ledger");
         const verdicts = Ledger.load(dir, CACHE_SCHEMA, readCacheEntry);
         // A directory of document judgments compacts too; without a manifest it only loses duplicates.
-        summary = run<unknown>(verdicts.sources.length ? verdicts : loadDocumentLedger(dir), null, opts.dryRun);
+        summary = run<unknown>(verdicts.sources.length ? verdicts : loadDocumentLedger(dir, opts.model), null, opts.dryRun);
       }
       if (opts.format === "json") out(JSON.stringify(summary, null, 2));
       else out(`${opts.dryRun ? "would keep" : "kept"} ${summary.kept} entr${summary.kept === 1 ? "y" : "ies"} and drop ${summary.dropped}, folding ${summary.files} file(s) in ${summary.dir}`);

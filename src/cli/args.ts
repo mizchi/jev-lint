@@ -61,6 +61,7 @@ export interface Options {
   failOn: Severity | null;
   preCommit: boolean;
   prePush: boolean;
+  cloudHook: boolean;
   file: string | null;
   squash: boolean;
   message: string | null;
@@ -165,6 +166,8 @@ options:
       --document-manifest <path> docs: source registry and explicit comparison selectors
       --write             introspect: create a new config from complete recommendations
       --introspect        init: use Jev's starter recommendations; --dry-run only plans
+      --cloud-hook        init: use the local CLI for Google Cloud with --pre-commit or --pre-push
+                          review, commits, run with a Git rule: enable Google Cloud in a hook
       --explain-scope     explain file eligibility and exclusions without matching or model requests
       --artifact <path>   baseline/report: a scan or relation wire artifact
       --baseline <path>   accepted-findings ledger, separate from verdict caches and eval baselines
@@ -226,7 +229,8 @@ options:
       --model-revision <id> scan: immutable model deployment identity for cache reuse
       --max-candidates <n> scan: limit output; omissions make the scan partial
       --model <id>         Jev model (default: ${DEFAULT_MODEL}), openrouter:<id>,
-                           google:gemini-decision-1 or google:gemini-decision-2
+                           google:gemini-decision-1, google:gemini-decision-2,
+                           or google-cloud:gemini-decision-2
       --force              ignore cached verdicts
       --accept             eval: run, then make that run the baseline
       --accept-last        eval: make the previous run (last.json) the baseline, no requests
@@ -283,7 +287,8 @@ environment:
   JEV_LINT_CACHE           verdict cache path ("none" to disable; --cache takes precedence)
   JEV_LINT_MODEL           override the model
   OPENROUTER_API_KEY       offer OpenRouter for default Jev; select openrouter:<id> explicitly in CI
-  GEMINI_API_KEY           Google Decisions API key for explicitly selected Google models
+  GEMINI_API_KEY           Google AI Studio key for google: models
+  JEV_LINT_GOOGLE_CLOUD_PROJECT  Google Cloud project ID for Decision 2 with gcloud ADC
   JEV_LINT_AST_GREP        path to an ast-grep binary
 
   A flag beats .jev-lint.yaml, and the file beats these defaults. The API key
@@ -326,6 +331,7 @@ export function parseArgs(argv: string[], { color }: { color: boolean }): Option
     failOn: null,
     preCommit: false,
     prePush: false,
+    cloudHook: false,
     file: null,
     squash: false,
     message: null,
@@ -467,6 +473,9 @@ export function parseArgs(argv: string[], { color }: { color: boolean }): Option
         break;
       case "--pre-commit":
         opts.preCommit = true;
+        break;
+      case "--cloud-hook":
+        opts.cloudHook = true;
         break;
       case "--accept":
         opts.accept = true;

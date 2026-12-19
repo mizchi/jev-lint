@@ -30,9 +30,7 @@ export class Clef extends Jev {
           `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/@cf/cloudflare/${model}`, init,
         );
         if (!response.ok) return response;
-        let payload: unknown;
-        try { payload = await response.json(); }
-        catch { throw new JevError("Clef returned invalid JSON"); }
+        const payload = await Jev.readProviderJson(response, "Clef");
         if (!isObject(payload)) throw new JevError("Clef returned an invalid response");
         if (payload.success === false) throw new JevError("Workers AI returned success: false");
         const result = "result" in payload ? payload.result : payload;
@@ -54,7 +52,7 @@ export class Clef extends Jev {
   protected override estimateUsd(tokens: number): number { return tokens / 1_000_000 * CLEF_USD_PER_MTOK[this.clefModel]; }
   override get endpointIdentity(): string { return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(this.accountId)}/ai/run/@cf/cloudflare/${this.clefModel}`; }
 
-  override async ask(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  override async ask(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     if (Object.keys(questions).length === 0) return { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
     if (!this.accountId || !this.apiKey) {
       throw new JevError("set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (or CLOUDFLARE_AUTH_TOKEN)", { kind: "auth" });
@@ -63,23 +61,12 @@ export class Clef extends Jev {
     if (Object.keys(questions).length > CLEF_MAX_QUESTIONS) {
       throw new JevError("max_tokens_exceeded: Clef accepts at most 64 questions; use askSplitting", { kind: "too_big" });
     }
-    return super.ask(state, questions);
+    return super.ask(state, questions, untilRefused);
   }
 
-  override async askSplitting(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
-    const names = Object.keys(questions);
-    if (names.length <= CLEF_MAX_QUESTIONS) return super.askSplitting(state, questions);
-    const result: SystemOneResponse = { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
-    this.splits += Math.ceil(names.length / CLEF_MAX_QUESTIONS) - 1;
-    for (let i = 0; i < names.length; i += CLEF_MAX_QUESTIONS) {
-      const part = Object.fromEntries(names.slice(i, i + CLEF_MAX_QUESTIONS).map(n => [n, questions[n]]));
-      const response = await super.askSplitting(state, part);
-      Object.assign(result.answers!, response.answers);
-      result.usage!.input_tokens! += response.usage?.input_tokens ?? 0;
-      result.usage!.output_tokens! += response.usage?.output_tokens ?? 0;
-      result.model = response.model ?? result.model;
-    }
-    return result;
+  override async askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
+    if (Object.keys(questions).length <= CLEF_MAX_QUESTIONS) return super.askSplitting(state, questions, untilRefused);
+    return this.askParts(state, questions, CLEF_MAX_QUESTIONS, untilRefused);
   }
 }
 

@@ -15,8 +15,8 @@
  * at once, instead of once per rule per file.
  */
 import { isAbsolute, join } from "node:path";
-import { Jev, JevError, mapLimit, DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
-import { createModelClient, modelCachePath, modelRules } from "./model.ts";
+import { Jev, JevError, mapLimit, requestSession, DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
+import { createModelClient, isGoogleSelection, modelCachePath, modelRules } from "./model.ts";
 import { resolveModel } from "./config.ts";
 import { runAstGrep, buildSymbols, astGrepRuleId, ruleLanguages } from "./scan.ts";
 import { resolveSubject, widenCommentCapture } from "./state.ts";
@@ -360,6 +360,8 @@ export interface RunOptions {
   } | null;
 }
 
+type ReportFailure = (batch: Batch, subjects: number, error: unknown, phase?: "attribute" | "explain") => void;
+
 export async function run({
   rules,
   paths,
@@ -395,7 +397,7 @@ export async function run({
   // a model stays with Jev regardless of the process's provider settings.
   if (!client) {
     const requested = apiKey === null ? resolveModel(model) : model;
-    if (requested?.startsWith("google:")) {
+    if (isGoogleSelection(requested)) {
       cachePath = modelCachePath(cachePath, requested);
       rules = modelRules(rules, requested);
       client = createModelClient({ model: requested, apiKey, ...requestControls });
@@ -507,12 +509,17 @@ export async function run({
   }
 
   const jev: AskClient = client ?? new Jev({ apiKey, model, ...requestControls });
+  const requests = requestSession(jev);
   const errors: RunError[] = [];
-  // Set by the first error that no retry, split or later batch can fix. Once
-  // it is, the remaining batches and passes are not sent: they would fail
-  // the same way, and 69 rows saying "no credits" report nothing that one
-  // row does not.
-  let refused: JevError | null = null;
+  let refusalReported = false;
+  const reportFailure: ReportFailure = (batch, subjects, error, phase) => {
+    if (error instanceof JevError && error.kind === "auth") {
+      if (refusalReported) return;
+      refusalReported = true;
+    }
+    const message = String((error as Error)?.message ?? error);
+    errors.push({ file: batch.file, subjects, error: phase ? `${phase}: ${message}` : message });
+  };
 
   /**
    * One batch, asked once, its verdicts appended to `out`.
@@ -528,7 +535,6 @@ export async function run({
    */
   const askBatch = async (batch: Batch, out: Scored[]): Promise<void> => {
     try {
-      if (refused) throw refused;
       if (scope && persistTo && !force) {
         const hits = batch.subjects.map((s) => cache.get(strictVerdictKey(batch, s, scope), s.rule.kind));
         if (hits.every((answer, i) => isUsableAnswer(answer, batch.subjects[i].rule.kind, scaleOf(batch.subjects[i].rule)))) {
@@ -538,7 +544,8 @@ export async function run({
           return;
         }
       }
-      const res = await jev.askSplitting(batch.state, batch.questions);
+      const res = await requests.askSplitting(batch.state, batch.questions);
+      let missing = 0;
       batch.subjects.forEach((s) => {
         // `s.id`, not the loop index: `makeBatch` assigned these ids and built
         // the state from the same numbering, so reading them back is what
@@ -547,6 +554,7 @@ export async function run({
         // fails silently if anything does -- every id still well-formed, every
         // answer attributed to the wrong subject.
         const answer = readAnswer(res.answers, s.id ?? questionId(0), s.rule.kind, scaleOf(s.rule));
+        if (!answer) missing++;
         // One verdict answers for every subject that shared its key.
         //
         // `arm: batch.arm` is not redundant. The twins come from the
@@ -579,18 +587,9 @@ export async function run({
           });
         }
       });
+      if (res.refusal) reportFailure(batch, missing, res.refusal);
     } catch (err: unknown) {
-      const isRefusal = err instanceof JevError && err.kind === "auth";
-      // The refusal is reported once, on the batch that met it; the batches
-      // skipped because of it are not errors of their own.
-      if (!refused || !isRefusal) {
-        errors.push({
-          file: batch.file,
-          subjects: batch.subjects.length,
-          error: String((err as Error)?.message ?? err),
-        });
-      }
-      if (isRefusal && !refused) refused = err;
+      reportFailure(batch, batch.subjects.length, err);
       // Fail open: a failed batch yields no verdicts, which the gate records as
       // `missing` rather than as a clean bill of health.
       for (const s of batch.subjects) {
@@ -616,14 +615,14 @@ export async function run({
   if (persistTo) cache.save({ model: jev.servedModel ?? jev.model });
 
   let gated = gate(results, { cutoffs, unsureBelow, loose });
-  if (explain && !refused) await explainFindings(gated.findings, batches, jev, errors);
-  if (!refused && gated.findings.length > 0) {
-    await attributeFindings(gated.findings, batches, jev, errors, cutoffs);
+  if (gated.findings.length > 0) {
+    await attributeFindings(gated.findings, batches, requests, reportFailure, cutoffs);
     // Re-derived rather than patched by hand: the attribution pass can
     // retract a finding, and `collect` is what turns the findings array back
     // into the lists and the counts a report reads (see gate.ts).
     gated = collect(gated.all, { cutoffs, unsureBelow, loose });
   }
+  if (explain && !requests.refused) await explainFindings(gated.findings, batches, requests, reportFailure);
   // Attached by identity rather than by position: `gate` happens to map 1:1
   // over its input, and relying on that is the same coupling that once
   // attributed every answer to the wrong subject.
@@ -727,8 +726,8 @@ function collectCommits(
 async function explainFindings(
   findings: Finding[],
   batches: Batch[],
-  jev: AskClient,
-  errors: RunError[],
+  jev: ReturnType<typeof requestSession>,
+  report: ReportFailure,
 ): Promise<void> {
   const byIdentity = new Map<string, Finding>();
   for (const f of findings) byIdentity.set(findingIdentity(f), f);
@@ -743,21 +742,21 @@ async function explainFindings(
     if (asked.length > 0) jobs.push({ batch, asked });
   }
   await mapLimit(jobs, DEFAULT_CONCURRENCY, async ({ batch, asked }) => {
+    if (jev.refused) return;
     const questions: Record<string, Question> = {};
     for (const { subject } of asked) questions[subject.id!] = buildExplainQuestion(subject.rule, subject, subject.id!);
     try {
       const res = await jev.askSplitting(batch.state, questions);
+      let missing = 0;
       for (const { subject, finding } of asked) {
         const c = readChoice(res.answers, subject.id!, Object.keys(subject.rule.explain!));
         if (c) finding.explanation = { choice: c.choice, confidence: c.confidence };
-        else errors.push({ file: batch.file, subjects: 1, error: `explain: missing or unusable answer for ${subject.id}` });
+        else if (res.refusal) missing++;
+        else report(batch, 1, `missing or unusable answer for ${subject.id}`, "explain");
       }
+      if (res.refusal) report(batch, missing, res.refusal, "explain");
     } catch (err: unknown) {
-      errors.push({
-        file: batch.file,
-        subjects: asked.length,
-        error: `explain: ${String((err as Error)?.message ?? err)}`,
-      });
+      report(batch, asked.length, err, "explain");
     }
   });
 }
@@ -827,8 +826,8 @@ function buildDirectiveQuestion(directive: Directive, id: string): Question {
 async function attributeFindings(
   findings: Finding[],
   batches: Batch[],
-  jev: AskClient,
-  errors: RunError[],
+  jev: ReturnType<typeof requestSession>,
+  report: ReportFailure,
   cutoffs: Record<string, number>,
 ): Promise<void> {
   const byIdentity = new Map<string, Finding>();
@@ -871,14 +870,17 @@ async function attributeFindings(
       }
       return;
     }
+    if (jev.refused) return;
     try {
       const res = await jev.askSplitting(batch.state, questions);
+      let incomplete = 0;
       for (const { subject, finding, directives } of asked) {
         const at = cutoffFor(subject.rule, cutoffs);
         const answers = directives.map((_, i) => readAnswer(res.answers, `${subject.id}-a${i}`, "noul"));
         const missing = answers.filter((a) => a === null).length;
         if (missing > 0) {
-          errors.push({ file: batch.file, subjects: 1, error: `attribute: ${subject.id}: ${missing} missing or unusable answer(s); finding kept` });
+          if (res.refusal) incomplete++;
+          else report(batch, 1, `${subject.id}: ${missing} missing or unusable answer(s); finding kept`, "attribute");
           continue;
         }
         const violates: NonNullable<Finding["violates"]> = [];
@@ -897,13 +899,9 @@ async function attributeFindings(
           delete finding.nextCheck;
         }
       }
+      if (res.refusal) report(batch, incomplete, res.refusal, "attribute");
     } catch (err: unknown) {
-      errors.push({
-        file: batch.file,
-        subjects: asked.length,
-        error: `attribute: ${String((err as Error)?.message ?? err)}`,
-      });
-      // Fail open: nothing about these findings changes. See the doc comment.
+      report(batch, asked.length, err, "attribute");
     }
   });
 }
