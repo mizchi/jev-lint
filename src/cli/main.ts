@@ -10,7 +10,7 @@ import { parseArgs, USAGE, type Deps, type Log } from "./args.ts";
 import { cmdCalibrate, cmdGaps } from "./cmd-calibrate.ts";
 import { cmdCheck } from "./cmd-check.ts";
 import { cmdScan } from "./cmd-scan.ts";
-import { configuredModel, resolveContext } from "./context.ts";
+import { apiKeyHookMode, configuredModel, resolveContext } from "./context.ts";
 import { cmdEval } from "./cmd-eval.ts";
 import { cmdInit } from "./cmd-init.ts";
 import { cmdReplay } from "./cmd-replay.ts";
@@ -109,12 +109,17 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   if (command === "baseline" || command === "report") return cmdArtifact(command, opts, out, log);
   if (opts.format === "sarif" && (opts.dryRun || !["auto", "check", "review", "run", "scan", "replay"].includes(command))) { log("SARIF supports auto, check, review, scan and replay results; use JSON for plans"); return 2; }
 
+  const keyHook = apiKeyHookMode(opts, command);
   const context = resolveContext(opts, rest, log, {
-    migrate: !(command === "ledger" && opts.paths[0] === "migrate"),
+    ledgerMigration: command === "ledger" && opts.paths[0] === "migrate",
     precommit: opts.staged && (command === "review" || command === "commits"),
-    prepush: command === "commits" && opts.paths[0] === "@{upstream}..HEAD",
+    apiKeyHook: keyHook !== null,
   });
   if (context === undefined) {
+    if (keyHook === "ambiguous") {
+      log("jev-lint: cannot distinguish this Git command from a legacy hook. No Cloud review was sent. Pass --model for a manual review or refresh the hook with init --force after reviewing local edits.");
+      return 3;
+    }
     log(opts.cloudHook ? "jev-lint: skipping the Google Cloud hook because no Cloud model was selected"
       : "jev-lint: skipping Google Cloud review in an API key hook; install with --cloud-hook to enable it");
     return 0;

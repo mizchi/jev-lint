@@ -5,11 +5,11 @@
  * JEV_LINT_CACHE sits between flags and the file so a backend can select its
  * own verdict cache without changing the project's committed configuration.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
 import { CLOUD_ACCESS_TOKEN_ENV, isCloudModel } from "../google-cloud.ts";
-import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type LoadedConfig, type ModelSelection } from "../config.ts";
+import { applyConfig, findConfig, initialHook, initialPushHook, loadConfig, precommitRules, resolveModelSelection, type Config, type LoadedConfig, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec, type ModelSpec } from "../model.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
@@ -22,13 +22,12 @@ import { describeMigration, legacyCacheDir, legacyCacheFileFor, migrateLegacyFil
  * and a legacy file found where the ledger now lives is converted and removed.
  * A dry run reports what it would migrate and writes nothing.
  */
-function migrateCacheSetting(path: string, dryRun: boolean, log: Log, announce = true): string {
+function migrateCacheSetting(path: string, dryRun: boolean, log: Log): string {
   const asDir = legacyCacheDir(path);
   const dir = asDir ?? path;
   if (asDir) log(`cache: ${path} names a 0.9 single-file cache; since 0.10 the cache is a ledger directory, so ${dir} is used. Point \`cache:\` at the directory`);
   const legacy = asDir ? path : legacyCacheFileFor(dir);
-  // `ledger migrate` owns its sources and destinations; it gets no automatic migration first.
-  if (announce && existsSync(legacy)) {
+  if (existsSync(legacy)) {
     try {
       const result = migrateLegacyFile(legacy, { to: dir, dryRun });
       log(dryRun && result.kind === "cache" ? `would ${describeMigration(result).replace(/^migrated/, "migrate")}` : describeMigration(result));
@@ -47,8 +46,24 @@ export interface Context {
   cachePath: string | null;
 }
 
-export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false, prepush = false }: {
-  migrate?: boolean; precommit?: boolean; prepush?: boolean;
+export function apiKeyHookMode(opts: Options, command: string): "marked" | "ambiguous" | null {
+  if (opts.cloudHook || (command !== "review" && command !== "commits")) return null;
+  const hook = opts.staged ? "pre-commit" : command === "commits" && opts.paths[0] === "@{upstream}..HEAD" ? "pre-push" : null;
+  if (!hook) return null;
+  if (process.env.JEV_LINT_API_KEY_HOOK === "1") return "marked";
+  if (process.env.GIT_PREFIX === undefined || opts.failOn !== "error" || opts.model !== null) return null;
+  try {
+    const body = readFileSync(join(".jev-lint", "hooks", hook), "utf8");
+    const generate = hook === "pre-commit" ? initialHook : initialPushHook;
+    if (body === generate(false) || body === generate(true)) return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+  }
+  return "ambiguous";
+}
+
+export function resolveContext(opts: Options, rest: string[], log: Log, { ledgerMigration = false, precommit = false, apiKeyHook = false }: {
+  ledgerMigration?: boolean; precommit?: boolean; apiKeyHook?: boolean;
 } = {}): Context | null | undefined {
   const skipCloudHook = (loaded?: LoadedConfig) => {
     if (!opts.cloudHook) return false;
@@ -87,10 +102,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   if (configErrors.length > 0) return null;
   for (const w of configWarnings) log(`config warning: ${w}`);
   applyConfig(opts, config, explicit);
-  if ((precommit || prepush) && !opts.cloudHook && isCloudModel(opts.model)) {
-    const legacyHook = process.env.GIT_PREFIX !== undefined && opts.failOn === "error" && !explicit.has("--model");
-    if (process.env.JEV_LINT_API_KEY_HOOK === "1" || legacyHook) return undefined;
-  }
+  if (apiKeyHook && isCloudModel(opts.model)) return undefined;
   if (precommit && config.hooks?.precommit) {
     Object.assign(opts, { ruleSettings: precommitRules(config) });
     if (!opts.quiet) log(`using hooks.precommit rules (${config.hooks.precommit.extends ? "extends" : "independent"})`);
@@ -100,6 +112,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   if (configPath && !opts.quiet) log(`using ${configPath}`);
 
   const baseDir = configPath ? dirname(resolve(configPath)) : process.cwd();
+  if (ledgerMigration) return { config, configPath, baseDir, argPaths, cachePath: null };
   // The cache moved in 0.5. The old file is not read -- its keys are of
   // another schema anyway -- and it is named so it does not sit there as a
   // second, stale cache.
@@ -111,7 +124,7 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
     protectSettings(opts, config);
     cachePath = modelCachePath(opts.cache === "none" ? null : resolve(baseDir, opts.cache), opts.model);
   } catch (error) { log(`model error: ${(error as Error).message}`); return null; }
-  if (cachePath) cachePath = migrateCacheSetting(cachePath, opts.dryRun, log, migrate);
+  if (cachePath) cachePath = migrateCacheSetting(cachePath, opts.dryRun, log);
   return { config, configPath, baseDir, argPaths, cachePath };
 }
 

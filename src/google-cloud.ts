@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, normalize, sep } from "node:path";
 import { promisify } from "node:util";
 import { fromEnv, JevError } from "./jev.ts";
+import { abortable } from "./request-control.ts";
 
 export const CLOUD_MODEL = "gemini-decision-2";
 export const CLOUD_ACCESS_TOKEN_ENV = "JEV_LINT_GOOGLE_ACCESS_TOKEN";
@@ -72,15 +73,6 @@ export interface CloudAuthorization {
   invalidate?: () => void;
 }
 
-function waitForToken(lookup: Promise<string>, signal?: AbortSignal): Promise<string> {
-  if (!signal) return lookup;
-  return new Promise<string>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-    lookup.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
-  });
-}
-
 export function cloudAuthorization(project: string, lookupTimeoutMs = 15_000) {
   const supplied = process.env[CLOUD_ACCESS_TOKEN_ENV]?.trim();
   let pending: Promise<string> | undefined;
@@ -94,7 +86,7 @@ export function cloudAuthorization(project: string, lookupTimeoutMs = 15_000) {
       pending = undefined;
       throw err;
     });
-    const token = await waitForToken(current, signal);
+    const token = await abortable(current, signal);
     signal?.throwIfAborted();
     return {
       headers: { authorization: `Bearer ${token}`, "x-goog-user-project": project },

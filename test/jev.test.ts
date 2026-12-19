@@ -88,17 +88,55 @@ await testAsync("jev: an HTML 403 reaches the caller as a per-batch failure nami
 
 const request = { q: { type: "noul" as const, instructions: {}, criteria: { true: "yes", false: "no" } } };
 
-await testAsync("jev: a refusal interrupts in-flight requests and retry waits with the same error", async () => {
-  for (const status of [200, 429, 503]) {
+await testAsync("jev: a refusal preserves the verdict of an already dispatched request", async () => {
+  let finish!: () => void;
+  let sent = 0;
+  const session = requestSession(new Jev({ apiKey: randomUUID(), fetch: async (_, init) => {
+    if (++sent > 1) return new Response(null, { status: 401 });
+    return new Response(new ReadableStream({
+      start(controller) {
+        const signal = init!.signal!;
+        signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+        finish = () => {
+          if (signal.aborted) return;
+          controller.enqueue(new TextEncoder().encode(JSON.stringify({ answers: { q: { type: "noul", noul: 0.8 } } })));
+          controller.close();
+        };
+      },
+    }));
+  } }));
+  const pending = session.askSplitting({}, request);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  await assert.rejects(session.askSplitting({}, request), /401/);
+  finish();
+  assert.ok((await pending).answers?.q);
+  await assert.rejects(session.askSplitting({}, request), /401/);
+  assert.equal(sent, 2);
+});
+
+await testAsync("jev: a refusal releases a pending preparation that ignores its signal", async () => {
+  let preparing = false;
+  class Delayed extends Jev {
+    protected override async beforeRequest() {
+      if (!preparing) { preparing = true; await new Promise<void>(() => {}); }
+    }
+  }
+  const session = requestSession(new Delayed({ apiKey: randomUUID(), fetch: async () => new Response(null, { status: 401 }) }));
+  const pending = session.askSplitting({}, request).catch(error => error);
+  await assert.rejects(session.askSplitting({}, request), /401/);
+  const result = await Promise.race([pending, new Promise<void>(resolve => setImmediate(resolve))]);
+  assert.ok(result instanceof JevError && result.status === 401);
+});
+
+await testAsync("jev: a refusal interrupts retry waits with the same error", async () => {
+  for (const status of [429, 503]) {
     const controller = new AbortController();
     let sent = 0;
     const session = requestSession(new Jev({
       apiKey: randomUUID(), signal: controller.signal,
-      fetch: async (_, init) => {
+      fetch: async () => {
         if (++sent > 1) return new Response(null, { status: 401 });
-        if (status !== 200) return new Response(null, { status, headers: { "retry-after": "60" } });
-        const signal = init!.signal!;
-        return new Promise<Response>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+        return new Response(null, { status, headers: { "retry-after": "60" } });
       },
     }));
     const pending = session.askSplitting({}, request);

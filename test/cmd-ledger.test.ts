@@ -199,8 +199,9 @@ await testAsync("cmd-ledger: compaction refuses a manifest that leaves a documen
   });
 });
 
-await testAsync("cmd-ledger: an explicit migrate is not pre-empted by the automatic one", async () => {
+await testAsync("cmd-ledger: explicit local migration works without the configured Cloud project", async () => {
   await inProject(async (cwd, cli) => {
+    writeFileSync(".jev-lint.yaml", "model: google-cloud:gemini-decision-2\n");
     mkdirSync(join(cwd, ".jev-lint"), { recursive: true });
     writeFileSync(join(cwd, ".jev-lint", "baseline.json"), JSON.stringify({ schema: "jev-lint-cache-4", entries: { aaaaaaaaaaaaaaaaaaaaaaaa: { value: 1, kind: "noul" } } }));
     // Options before the action as well as after it.
@@ -208,5 +209,6 @@ await testAsync("cmd-ledger: an explicit migrate is not pre-empted by the automa
     assert.equal(result.code, 0, result.log);
     assert.ok(Cache.load(join(cwd, "archive")).get("aaaaaaaaaaaaaaaaaaaaaaaa", "noul"));
     assert.ok(!existsSync(join(cwd, ".jev-lint", "verdicts")), "the default destination received nothing");
+    assert.equal((await cli(["ledger", "compact"])).code, 2);
   });
 });

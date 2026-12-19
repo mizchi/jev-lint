@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
 import { OpenRouter } from "../src/openrouter.ts";
-import { JevError } from "../src/jev.ts";
+import { JevError, requestSession } from "../src/jev.ts";
 import { readAnswer, readChoice } from "../src/questions.ts";
 import { testAsync } from "./harness.ts";
 import type { Question } from "../src/types.ts";
@@ -92,6 +93,18 @@ await testAsync("openrouter: local rate-limit waiting does not consume the indiv
   const client = new OpenRouter({ apiKey: "fixture", retries: 0, requestIntervalMs: 35, timeoutMs: 10, fetch: async () => Response.json(response()) });
   const answers = await Promise.all([client.askSplitting({}, { n: questions.n }), client.askSplitting({}, { n: questions.n })]);
   assert.equal(answers.length, 2); assert.equal(client.spent.calls, 2);
+});
+
+await testAsync("openrouter: a refusal releases all queued pacing slots for a later session", async () => {
+  let sends = 0;
+  const client = new OpenRouter({ apiKey: randomUUID(), requestIntervalMs: 100,
+    fetch: async () => ++sends === 1 ? new Response(null, { status: 401 }) : Response.json(response()),
+  });
+  const session = requestSession(client);
+  await Promise.allSettled(Array.from({ length: 8 }, () => session.askSplitting({}, questions)));
+  assert.equal(sends, 1);
+  await client.ask({}, questions, AbortSignal.timeout(500));
+  assert.equal(sends, 2);
 });
 
 await testAsync("openrouter: retries honor native pacing and queued requests honor cancellation", async () => {

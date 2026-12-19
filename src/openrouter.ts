@@ -60,9 +60,15 @@ export class OpenRouter extends Jev {
     return super.ask(state, questions, untilRefused);
   }
   protected override async beforeRequest(signal: AbortSignal): Promise<void> {
-    const now = Date.now(), wait = Math.max(0, this.nextAt - now);
-    this.nextAt = Math.max(this.nextAt, now) + this.intervalMs;
-    if (wait) await this.waitForRequest(wait, signal);
+    for (;;) {
+      signal.throwIfAborted();
+      const now = Date.now();
+      if (now >= this.nextAt) {
+        this.nextAt = now + this.intervalMs;
+        return;
+      }
+      await this.waitForRequest(this.nextAt - now, signal);
+    }
   }
   override async askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     if (!Object.keys(questions).length) return { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };

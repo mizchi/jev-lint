@@ -41,10 +41,18 @@ current directory, so a worktree's hooks land in the main repository and
 The **hook** -- `.jev-lint/hooks/<name>` -- is never overwritten without
 `--force`; it is the file someone may have hand-edited.
 
-The **shim** is a separate question, and `--force` does not reach it. `init`
-writes it whenever it is missing, which is the case this solves: a fresh
-clone has the tracked hook and none of git's own hooks, because git does not
-clone those. If a shim is already there and is not this tool's -- it is
+In a fresh clone, `init` checks the tracked hook before installing the
+missing **shim**. A hook that uses `--cloud-hook` requires the same flag at
+install time. With that flag, `init` expects the generated Cloud hook. A
+mismatch stops installation with exit 2. Review local edits before using
+`--force` to regenerate the hook in the requested mode.
+
+Git also sets hook-like environment variables for shell aliases. When an
+older hook makes a manual command indistinguishable from a hook invocation,
+jev-lint skips the Cloud request and exits 3. Pass `--model` explicitly for
+the manual run or refresh the hook.
+
+If a shim is already there and is not this tool's -- it is
 probably husky's or a task runner's -- it is left alone and the one line to
 add to it is printed, **with or without `--force`**. Git's hooks directory
 is shared, `--force` is about the body, and someone refreshing their own
