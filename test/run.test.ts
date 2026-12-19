@@ -10,7 +10,9 @@ import { evalCorpus } from "../src/evals.ts";
 import { undeclared } from "../src/rules.ts";
 import { SHIPPED_CUSTOM_LANGUAGES } from "../src/types.ts";
 import { decide, blocks, gate } from "../src/gate.ts";
-import { JevError } from "../src/jev.ts";
+import { Jev, JevError } from "../src/jev.ts";
+import { Gemini } from "../src/gemini.ts";
+import { OpenRouter } from "../src/openrouter.ts";
 import { buildQuestion } from "../src/questions.ts";
 import { formatGithub, formatJson, formatPretty } from "../src/report.ts";
 import { normalizeRule, loadRules } from "../src/rules.ts";
@@ -472,6 +474,30 @@ await testAsync("run: commits mode judges a range with the commit rules only, an
     assert.equal(seen.length, 2, "nothing more was asked");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await testAsync("run: a refusal stops a second batch waiting for permission but not a later run", async () => {
+  const { run } = await import("../src/run.ts");
+  const rule = scoreRule({ id: "r", rule: { kind: "function_declaration" } });
+  for (const Provider of [Jev, Gemini, OpenRouter]) {
+    let release!: () => void, sends = 0, waiting = false;
+    const firstDone = new Promise<void>(resolve => { release = resolve; });
+    const client = new Provider({
+      apiKey: randomUUID(), requestIntervalMs: 0,
+      beforeSend: async ({ request }) => {
+        if (request === 2) { waiting = true; await firstDone; }
+      },
+      fetch: async () => { sends++; return new Response(null, { status: 401 }); },
+    });
+    const options = { rules: [rule], paths: ["rules/typescript/fn-name-promises/fixtures"], cachePath: null, client };
+    const result = await run({ ...options, concurrency: 2, onProgress: () => release() });
+    assert.ok(waiting);
+    assert.equal(sends, 1, Provider.name);
+    assert.equal(result.errors?.length, 1);
+    assert.equal(result.stats.missing, result.subjects.length);
+    await run({ ...options, concurrency: 1 });
+    assert.equal(sends, 2, "the same client can be used for a new run");
   }
 });
 

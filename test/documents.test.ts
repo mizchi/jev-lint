@@ -105,6 +105,27 @@ await testAsync("documents: malformed answers produce missing judgments rather t
   } finally { f.close(); }
 });
 
+await testAsync("documents: an authentication refusal stops live requests and retains later ledger hits", async () => {
+  const f = fixture();
+  try {
+    const ledger = loadDocumentLedger(join(f.cwd, "judgments"));
+    await scanDocuments(prepareDocuments(f.manifest, { cwd: f.cwd }), { client: clientOf("supports"), ledger });
+    const comparison = f.manifest.comparisons[0];
+    f.manifest.comparisons.unshift({ ...comparison, id: "first" }, { ...comparison, id: "second" });
+    const input = prepareDocuments(f.manifest, { cwd: f.cwd });
+    for (const [status, body, expected] of [[401, "", 1], [403, "{}", 1], [403, "<html>blocked</html>", 2]] as const) {
+      let sent = 0;
+      const client = new Jev({ apiKey: "fixture", fetch: async () => { sent++; return new Response(body, { status }); } });
+      const report = await scanDocuments(input, { client, ledger });
+      assert.equal(sent, expected);
+      assert.equal(report.coverage.reused, 1);
+      assert.equal(report.coverage.missing, 2);
+      assert.equal(documentExitCode(report), 3);
+      assert.deepEqual(parseDocumentReport(report, input), report);
+    }
+  } finally { f.close(); }
+});
+
 await testAsync("documents: a ledger answers unchanged excerpts without asking, whatever else changed", async () => {
   const f = fixture();
   try {

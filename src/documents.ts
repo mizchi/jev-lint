@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { Jev, DEFAULT_MODEL, type AskClient, type JevOptions } from "./jev.ts";
+import { Jev, DEFAULT_MODEL, requestSession, type AskClient, type JevOptions } from "./jev.ts";
 import { relationDigest, readRelationJudgment, type RelationJudgment } from "./relation-contract.ts";
 import { Ledger } from "./ledger.ts";
 import { isCloudModel } from "./google-cloud.ts";
@@ -82,6 +82,7 @@ export interface ScanDocumentsOptions {
 export async function scanDocuments(raw: DocumentInput, { client, clientOptions, snapshotCheck, question: rawQuestion = DOCUMENT_QUESTION, ledger, resample = false }: ScanDocumentsOptions = {}): Promise<DocumentReport> {
   const input = structuredClone(raw); validateDocumentInput(input); client ??= new Jev(clientOptions);
   if (ledger && ledger.namespace !== documentNamespace(client.model)) throw new Error("Open the document ledger with loadDocumentLedger(dir, client.model)");
+  const requests = requestSession(client);
   const question = prepareQuestion(rawQuestion), questionDigest = relationDigest({ q0000: question });
   const before = { ...client.spent }, candidates: DocumentCandidate[] = [], errors: DocumentReport["errors"] = [];
   let reused = 0;
@@ -91,7 +92,7 @@ export async function scanDocuments(raw: DocumentInput, { client, clientOptions,
     if (recorded) { reused += 1; candidates.push(candidate(comparison, recorded.judgment, question)); continue; }
     let judgment: DocumentCandidate["judgment"] = null;
     try {
-      const answer = await client.askSplitting(comparison, { q0000: structuredClone(question) }); judgment = readRelationJudgment(answer.answers?.q0000);
+      const answer = await requests.askSplitting(comparison, { q0000: structuredClone(question) }); judgment = readRelationJudgment(answer.answers?.q0000);
       if (!judgment) errors.push({ comparisonId: comparison.id, code: "unusable-answer" });
     } catch { errors.push({ comparisonId: comparison.id, code: "request-failed" }); }
     if (judgment && ledger) ledger.put(key, { judgment, comparisonId: comparison.id, target: comparison.target.path, model: client.model });

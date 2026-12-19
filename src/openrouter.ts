@@ -49,7 +49,7 @@ export class OpenRouter extends Jev {
     if (!record(usage) || typeof usage.cost !== "number") throw new JevError("missing measured provider cost");
     return usage.cost;
   }
-  override async ask(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  override async ask(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     if (!Object.keys(questions).length) return { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
     if (!this.apiKey) throw new JevError(OPENROUTER_KEY_SETUP, { kind: "auth" });
     const spec = OPENROUTER_MODELS[this.nativeModel];
@@ -57,15 +57,15 @@ export class OpenRouter extends Jev {
     if (Object.keys(questions).length > spec.questions || Buffer.byteLength(JSON.stringify({ state, questions }), "utf8") > spec.context - 1024) {
       throw new JevError("max_tokens_exceeded: conservative native decisions context guard", { kind: "too_big" });
     }
-    return super.ask(state, questions);
+    return super.ask(state, questions, untilRefused);
   }
   protected override async beforeRequest(): Promise<void> {
     const now = Date.now(), wait = Math.max(0, this.nextAt - now);
     this.nextAt = Math.max(this.nextAt, now) + this.intervalMs;
     if (wait) await this.waitForRequest(wait);
   }
-  override async askSplitting(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  override async askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     if (!Object.keys(questions).length) return { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
-    return super.askSplitting(state, questions);
+    return super.askSplitting(state, questions, untilRefused);
   }
 }

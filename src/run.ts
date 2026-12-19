@@ -15,7 +15,7 @@
  * at once, instead of once per rule per file.
  */
 import { isAbsolute, join } from "node:path";
-import { Jev, JevError, mapLimit, DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
+import { Jev, JevError, mapLimit, requestSession, DEFAULT_CONCURRENCY, type AskClient } from "./jev.ts";
 import { createModelClient, isGoogleSelection, modelCachePath, modelRules } from "./model.ts";
 import { resolveModel } from "./config.ts";
 import { runAstGrep, buildSymbols, astGrepRuleId, ruleLanguages } from "./scan.ts";
@@ -507,12 +507,9 @@ export async function run({
   }
 
   const jev: AskClient = client ?? new Jev({ apiKey, model, ...requestControls });
+  const requests = requestSession(jev);
   const errors: RunError[] = [];
-  // Set by the first error that no retry, split or later batch can fix. Once
-  // it is, the remaining batches and passes are not sent: they would fail
-  // the same way, and 69 rows saying "no credits" report nothing that one
-  // row does not.
-  let refused: JevError | null = null;
+  let refusalReported = false;
 
   /**
    * One batch, asked once, its verdicts appended to `out`.
@@ -528,7 +525,6 @@ export async function run({
    */
   const askBatch = async (batch: Batch, out: Scored[]): Promise<void> => {
     try {
-      if (refused) throw refused;
       if (scope && persistTo && !force) {
         const hits = batch.subjects.map((s) => cache.get(strictVerdictKey(batch, s, scope), s.rule.kind));
         if (hits.every((answer, i) => isUsableAnswer(answer, batch.subjects[i].rule.kind, scaleOf(batch.subjects[i].rule)))) {
@@ -538,7 +534,7 @@ export async function run({
           return;
         }
       }
-      const res = await jev.askSplitting(batch.state, batch.questions);
+      const res = await requests.askSplitting(batch.state, batch.questions);
       batch.subjects.forEach((s) => {
         // `s.id`, not the loop index: `makeBatch` assigned these ids and built
         // the state from the same numbering, so reading them back is what
@@ -583,14 +579,14 @@ export async function run({
       const isRefusal = err instanceof JevError && err.kind === "auth";
       // The refusal is reported once, on the batch that met it; the batches
       // skipped because of it are not errors of their own.
-      if (!refused || !isRefusal) {
+      if (!refusalReported || !isRefusal) {
         errors.push({
           file: batch.file,
           subjects: batch.subjects.length,
           error: String((err as Error)?.message ?? err),
         });
       }
-      if (isRefusal && !refused) refused = err;
+      if (isRefusal) refusalReported = true;
       // Fail open: a failed batch yields no verdicts, which the gate records as
       // `missing` rather than as a clean bill of health.
       for (const s of batch.subjects) {
@@ -616,9 +612,9 @@ export async function run({
   if (persistTo) cache.save({ model: jev.servedModel ?? jev.model });
 
   let gated = gate(results, { cutoffs, unsureBelow, loose });
-  if (explain && !refused) await explainFindings(gated.findings, batches, jev, errors);
-  if (!refused && gated.findings.length > 0) {
-    await attributeFindings(gated.findings, batches, jev, errors, cutoffs);
+  if (explain && !requests.refused) await explainFindings(gated.findings, batches, requests, errors);
+  if (!requests.refused && gated.findings.length > 0) {
+    await attributeFindings(gated.findings, batches, requests, errors, cutoffs);
     // Re-derived rather than patched by hand: the attribution pass can
     // retract a finding, and `collect` is what turns the findings array back
     // into the lists and the counts a report reads (see gate.ts).
@@ -727,7 +723,7 @@ function collectCommits(
 async function explainFindings(
   findings: Finding[],
   batches: Batch[],
-  jev: AskClient,
+  jev: Pick<AskClient, "askSplitting">,
   errors: RunError[],
 ): Promise<void> {
   const byIdentity = new Map<string, Finding>();
@@ -827,7 +823,7 @@ function buildDirectiveQuestion(directive: Directive, id: string): Question {
 async function attributeFindings(
   findings: Finding[],
   batches: Batch[],
-  jev: AskClient,
+  jev: Pick<AskClient, "askSplitting">,
   errors: RunError[],
   cutoffs: Record<string, number>,
 ): Promise<void> {

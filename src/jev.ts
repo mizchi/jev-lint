@@ -233,7 +233,23 @@ export interface AskClient {
   model: string;
   servedModel: string | null;
   readonly spent: Spend;
-  askSplitting(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse>;
+  askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse>;
+}
+
+export function requestSession(client: AskClient) {
+  const refusal = new AbortController();
+  return {
+    get refused() { return refusal.signal.aborted; },
+    async askSplitting(state: unknown, questions: Record<string, Question>) {
+      refusal.signal.throwIfAborted();
+      try {
+        return await client.askSplitting(state, questions, refusal.signal);
+      } catch (error) {
+        if (error instanceof JevError && error.kind === "auth") refusal.abort(error);
+        throw error;
+      }
+    },
+  };
 }
 
 export class Jev implements AskClient {
@@ -353,7 +369,7 @@ export class Jev implements AskClient {
   }
 
   /** One request: one state, N questions, N answers. */
-  async ask(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  async ask(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     this.checkCredentials();
     const names = Object.keys(questions);
     if (names.length === 0) return { answers: {}, usage: { input_tokens: 0 } };
@@ -376,6 +392,7 @@ export class Jev implements AskClient {
       await backoff(attempt++, retryAfter, this.control);
     };
     for (;;) {
+      untilRefused?.throwIfAborted();
       let transport: typeof fetch;
       try {
         transport = await this.beforeRequest(this.control.signal) ?? this.transport;
@@ -388,7 +405,9 @@ export class Jev implements AskClient {
         continue;
       }
       await this.pacer.take(estimated, this.control.signal);
+      untilRefused?.throwIfAborted();
       await this.control.authorize(estimated, this.estimateUsd(estimated));
+      untilRefused?.throwIfAborted();
       const started = Date.now();
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), this.timeoutMs);
@@ -467,10 +486,10 @@ export class Jev implements AskClient {
    * SOURCE alone exceeds the 32Ki state budget cannot be rescued here -- the
    * batch planner has to have shrunk the state itself.
    */
-  async askSplitting(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse> {
+  async askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {
     const names = Object.keys(questions);
     try {
-      return await this.ask(state, questions);
+      return await this.ask(state, questions, untilRefused);
     } catch (err: unknown) {
       if (!(err instanceof JevError) || err.kind !== "too_big" || names.length < 2) throw err;
       this.splits += 1;
@@ -481,7 +500,7 @@ export class Jev implements AskClient {
       };
       for (const part of [names.slice(0, half), names.slice(half)]) {
         const subset = Object.fromEntries(part.map((n) => [n, questions[n]]));
-        const res = await this.askSplitting(state, subset);
+        const res = await this.askSplitting(state, subset, untilRefused);
         Object.assign(merged.answers!, res.answers);
         merged.usage!.input_tokens! += res.usage?.input_tokens ?? 0;
         merged.usage!.output_tokens! += res.usage?.output_tokens ?? 0;
