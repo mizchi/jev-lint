@@ -2,7 +2,7 @@
  * `jev-lint init`: a starter config, or a git hook.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_NAMES, hookShim, initialConfig, initialHook, initialPushHook } from "../config.ts";
 import { API_KEY_VARS, fromEnv } from "../jev.ts";
@@ -88,26 +88,20 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
   const relBody = `.jev-lint/hooks/${which}`;
 
   const bodyExists = existsSync(body);
-  const shimExists = existsSync(shimPath);
-  // Only for the message below: an existing shim that already matches ours
-  // exactly is not "someone else's hook" to warn about, just nothing left
-  // to do -- distinct from *whether* to write it, which stays plain
-  // exists-or-not so re-running with nothing changed still refuses.
-  const shimIsOurs = shimExists && (() => {
-    try {
-      return readFileSync(shimPath, "utf8") === hookShim();
-    } catch {
-      return false;
-    }
-  })();
+  const shim = hookShim(opts.cloudHook);
+  let installed: string | undefined;
+  try {
+    const file = lstatSync(shimPath, { throwIfNoEntry: false });
+    if (file) installed = file.isFile() ? readFileSync(shimPath, "utf8") : "";
+  } catch { installed = ""; }
+  const shimIsOurs = installed === shim || installed === hookShim(!opts.cloudHook) || installed === hookShim(null);
   const writeBody = !bodyExists || opts.force;
-  // The shim is written when it is missing, and otherwise not at all. One
-  // that is already ours needs nothing; one that is not is as likely to be
-  // husky's or a task runner's as anything, and `--force` deliberately does
-  // not reach it -- the flag's subject is the body, this tool's own file,
-  // and someone refreshing that has not consented to losing another tool's
-  // hook. Taking the shim over is a deletion they do themselves.
-  const writeShim = !shimExists;
+  const writeShim = installed === undefined || (shimIsOurs && installed !== shim && opts.force);
+
+  if (shimIsOurs && installed !== shim && !opts.force) {
+    log(`${shimPath} uses a different hook mode. Review ${relBody} and repeat init with --force to update both files.`);
+    return 2;
+  }
 
   if (!writeBody && !writeShim) {
     log(`${body} already exists; pass --force to overwrite it`);
@@ -128,7 +122,7 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
     }
     if (writeShim) {
       mkdirSync(hooksDir, { recursive: true });
-      writeFileSync(shimPath, hookShim(), { mode: 0o755 });
+      writeFileSync(shimPath, shim, { mode: 0o755 });
     }
   } catch (err: unknown) {
     log(`could not write ${writeBody ? body : shimPath}: ${String(err).slice(0, 160)}`);
@@ -150,7 +144,8 @@ export function cmdInitHook(opts: Options, out: Log, log: Log, which: "pre-commi
     out(`${shimPath} already points at it`);
   } else {
     out(`${shimPath} already exists and was left alone; add this line to it:`);
-    out(`  "$(git rev-parse --show-toplevel)"/${relBody}`);
+    const mode = opts.cloudHook ? "JEV_LINT_CLOUD_HOOK=1 " : "";
+    out(`  ${mode}"$(git rev-parse --show-toplevel)"/${relBody}`);
   }
   out("");
   out("The hook itself is tracked in the repository, so it is reviewed like");

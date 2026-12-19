@@ -117,7 +117,7 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
   });
   if (context === undefined) {
     if (keyHook === "ambiguous") {
-      log("jev-lint: cannot distinguish this Git command from a legacy hook. No Cloud review was sent. Pass --model for a manual review or refresh the hook with init --force after reviewing local edits.");
+      log("jev-lint: cannot distinguish a Git alias from a hook. Pass --model for a manual Cloud review or --cloud-hook to enable Cloud in a hook.");
       return 3;
     }
     log(opts.cloudHook ? "jev-lint: skipping the Google Cloud hook because no Cloud model was selected"

@@ -148,11 +148,10 @@ await testAsync("cmd-model: Cloud hooks report unreadable or ambiguous settings 
   });
 });
 
-await testAsync("cmd-model: manual Git aliases run Cloud review or report ambiguous legacy hooks", async () => {
+await testAsync("cmd-model: manual Git aliases need an explicit model when a hook could issue the same command", async () => {
   await project(async () => {
     stubAdc();
     hookProject();
-    mkdirSync(".jev-lint/hooks", { recursive: true });
     writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\nrules: { typescript/fn-name-promises: on, git/commit-message-describes-diff: on }\n`);
     for (const [hook, command] of [["pre-commit", "review --staged"], ["pre-push", "commits '@{upstream}..HEAD'"]]) {
       const alias = (flags = "") => {
@@ -161,8 +160,6 @@ await testAsync("cmd-model: manual Git aliases run Cloud review or report ambigu
           `alias.lint=!"${process.execPath}" --experimental-strip-types hook.mjs ${command} --fail-on error ${flags}`, "lint"], { encoding: "utf8" });
         return { status: result.status, log: result.stderr, sent: readFileSync("sent", "utf8") };
       };
-      assert.match(alias().sent, /aiplatform\.googleapis\.com/);
-      writeFileSync(`.jev-lint/hooks/${hook}`, `#!/bin/sh\nnpx -y jev-lint ${command} --fail-on error\n`, { mode: 0o755 });
       const ambiguous = alias();
       assert.equal(ambiguous.status, 3);
       assert.match(ambiguous.log, /--model/);
@@ -170,8 +167,62 @@ await testAsync("cmd-model: manual Git aliases run Cloud review or report ambigu
       assert.match(alias("--model " + cloudModel).sent, /aiplatform\.googleapis\.com/);
       for (const mode of [[], ["--cloud-hook"]]) {
         assert.equal((await cli(["init", "--" + hook, ...mode, "--force", "--json"])).code, 0);
-        assert.match(alias().sent, /aiplatform\.googleapis\.com/);
+        assert.equal(alias().sent, "");
+        assert.match(alias("--model " + cloudModel).sent, /aiplatform\.googleapis\.com/);
       }
+    }
+  });
+});
+
+await testAsync("cmd-model: third-party Git hooks require Cloud opt-in even without a tracked hook", async () => {
+  await project(async () => {
+    stubAdc();
+    const git = hookProject();
+    git("add", "AGENTS.md");
+    writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\nrules: { typescript/fn-name-promises: on, git/commit-message-describes-diff: on, git/diff-follows-instructions: on }\n`);
+    for (const [hook, command] of [
+      ["pre-commit", "review --staged"], ["pre-commit", "commits --staged"],
+      ["pre-push", "review --base base"], ["pre-push", "commits '@{upstream}..HEAD'"],
+    ]) {
+      const invoke = (prefix: string, flags: string) => {
+        writeFileSync("sent", "");
+        writeFileSync(`.git/hooks/${hook}`, `#!/bin/sh\n${prefix} "${process.execPath}" --experimental-strip-types hook.mjs ${command} --fail-on error ${flags} || [ "$?" -eq 3 ]\n`, { mode: 0o755 });
+        git("hook", "run", hook);
+        return readFileSync("sent", "utf8");
+      };
+      assert.equal(invoke("", ""), "");
+      assert.equal(invoke("unset GIT_PREFIX; JEV_LINT_API_KEY_HOOK=1", ""), "");
+      assert.match(invoke("", "--cloud-hook"), /aiplatform\.googleapis\.com/, command);
+    }
+  });
+});
+
+await testAsync("cmd-model: checking out a Cloud hook cannot upgrade an ordinary installation", async () => {
+  await project(async () => {
+    stubAdc();
+    const git = hookProject();
+    mkdirSync("node_modules/.bin", { recursive: true });
+    writeFileSync("node_modules/.bin/jev-lint", `#!/bin/sh\nexec "${process.execPath}" --experimental-strip-types hook.mjs "$@"\n`, { mode: 0o755 });
+    writeFileSync(".jev-lint.yaml", `model: ${cloudModel}\nrules: { typescript/fn-name-promises: on, git/commit-message-describes-diff: on, git/diff-follows-instructions: on }\n`);
+    for (const hook of ["pre-commit", "pre-push"]) {
+      const body = `.jev-lint/hooks/${hook}`;
+      const install = async (cloud: boolean) => {
+        const args = ["init", "--" + hook, "--force", "--json", ...(cloud ? ["--cloud-hook"] : [])];
+        assert.equal((await cli(args)).code, 0);
+      };
+      const sent = () => {
+        writeFileSync("sent", "");
+        git("hook", "run", hook);
+        return readFileSync("sent", "utf8");
+      };
+      await install(true);
+      const cloudBody = readFileSync(body, "utf8");
+      assert.match(sent(), /aiplatform\.googleapis\.com/);
+      await install(false);
+      writeFileSync(body, cloudBody);
+      assert.equal(sent(), "");
+      await install(true);
+      assert.match(sent(), /aiplatform\.googleapis\.com/);
     }
   });
 });
