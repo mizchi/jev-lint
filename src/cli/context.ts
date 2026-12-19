@@ -8,6 +8,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
+import { isCloudModel } from "../google-cloud.ts";
 import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec, type ModelSpec } from "../model.ts";
@@ -46,8 +47,8 @@ export interface Context {
   cachePath: string | null;
 }
 
-/** Null when the configuration is unusable, after saying why; `main` then exits 2. */
-export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false }: { migrate?: boolean; precommit?: boolean } = {}): Context | null {
+export function resolveContext(opts: Options, rest: string[], log: Log, { migrate = true, precommit = false }: { migrate?: boolean; precommit?: boolean } = {}): Context | null | undefined {
+  const skipCloudHook = (config?: Config) => opts.cloudHook && !isCloudModel(resolveModelSelection(opts.model, config).model);
   // Parsed defaults cannot reveal which flags were passed. Both the config
   // and the cache environment override must preserve explicit CLI choices.
   const explicit = new Set(rest.filter((a) => a.startsWith("-")));
@@ -59,16 +60,19 @@ export function resolveContext(opts: Options, rest: string[], log: Log, { migrat
   try {
     configPath = opts.config === "none" ? null : (opts.config ?? findConfig());
   } catch (err: unknown) {
+    if (skipCloudHook()) return undefined;
     // Two spellings in one directory. Stopping is the point: running with
     // one of them silently would be a configuration nobody chose.
     log(`config error: ${String((err as Error).message)}`);
     return null;
   }
   if (opts.config && opts.config !== "none" && !existsSync(opts.config)) {
+    if (skipCloudHook()) return undefined;
     log(`config not found: ${opts.config}`);
     return null;
   }
   const { config, errors: configErrors, warnings: configWarnings } = loadConfig(configPath);
+  if (skipCloudHook(config)) return undefined;
   // Loudly, and fatally. A config with a typo in it is a configuration that
   // does something other than what it says, which is worse than no config.
   for (const e of configErrors) log(`config error: ${e}`);
@@ -119,7 +123,7 @@ function standaloneSelection(opts: Options, directory: string): ModelSelection &
 // A model override can change providers. Keep each named key with its own provider.
 function keyVariable(config: Config, spec: ModelSpec): string | undefined {
   const name = config.apiKeyEnv;
-  if (!name || spec.implicitOpenRouter || (spec.provider === "google" && spec.cloudProject) || config.model?.startsWith("google-cloud:")) return undefined;
+  if (!name || spec.implicitOpenRouter || (spec.provider === "google" && spec.cloudProject) || isCloudModel(config.model)) return undefined;
   // The native clients already read their canonical variables.
   if (name === "GEMINI_API_KEY" || name === "OPENROUTER_API_KEY") return undefined;
   if (API_KEY_VARS.some(key => key === name)) return spec.provider === "jev" ? name : undefined;

@@ -112,14 +112,11 @@ export async function main(argv: string[], deps: Deps = {}): Promise<number> {
     migrate: !(command === "ledger" && opts.paths[0] === "migrate"),
     precommit: opts.staged && (command === "review" || command === "commits"),
   });
-  if (!context) return 2;
-  if (opts.cloudHook) {
-    const spec = configuredModel(opts);
-    if (spec.provider !== "google" || !spec.cloudProject) {
-      log("jev-lint: the selected model uses a different provider, skipping the Google Cloud hook");
-      return 0;
-    }
+  if (context === undefined) {
+    log("jev-lint: skipping the Google Cloud hook because no Cloud model was selected");
+    return 0;
   }
+  if (!context) return 2;
   const { config, configPath, baseDir, argPaths, cachePath } = context;
   if (command === "ledger") return cmdLedger({ ...opts, paths: argPaths }, out, log, { baseDir, cachePath });
   if (command === "auto") return cmdAuto(opts, context, out, log, client, deps.confirm);
