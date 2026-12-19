@@ -20,7 +20,7 @@
  * approximate.
  */
 import { estimateTokens } from "./batch.ts";
-import { abortable, RequestControl, type RequestControls, type SendPermit } from "./request-control.ts";
+import { abortable, RequestControl, type RequestControls } from "./request-control.ts";
 import type { Question, Spend, SystemOneResponse } from "./types.ts";
 
 export const DEFAULT_BASE_URL = "https://api.typesafe.ai";
@@ -236,15 +236,30 @@ export interface AskClient {
   askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse>;
 }
 
+class SplitRefusal extends JevError {
+  readonly refusal: JevError;
+  readonly completed: SystemOneResponse;
+
+  constructor(refusal: JevError, completed: SystemOneResponse) {
+    super(refusal.message, { kind: "auth", status: refusal.status, cause: refusal });
+    this.refusal = refusal;
+    this.completed = completed;
+  }
+}
+
 export function requestSession(client: AskClient) {
   const refusal = new AbortController();
   return {
     get refused() { return refusal.signal.aborted; },
-    async askSplitting(state: unknown, questions: Record<string, Question>) {
+    async askSplitting(state: unknown, questions: Record<string, Question>): Promise<SystemOneResponse & { refusal?: JevError }> {
       refusal.signal.throwIfAborted();
       try {
         return await client.askSplitting(state, questions, refusal.signal);
       } catch (error) {
+        if (error instanceof SplitRefusal) {
+          refusal.abort(error.refusal);
+          return { ...error.completed, refusal: error.refusal };
+        }
         if (error instanceof JevError && error.kind === "auth") refusal.abort(error);
         throw error;
       }
@@ -358,6 +373,7 @@ export class Jev implements AskClient {
   protected estimateUsd(tokens: number): number { return (tokens / 1_000_000) * USD_PER_MTOK; }
   protected measuredUsd(tokens: number, _usage: unknown): number { return this.estimateUsd(tokens); }
   protected waitForRequest(ms: number, signal?: AbortSignal): Promise<void> { return this.control.wait(ms, signal); }
+  protected reserveSlot?(signal: AbortSignal): Promise<(() => void) | undefined>;
   protected async beforeRequest(_signal: AbortSignal): Promise<typeof fetch | void> {}
   protected httpErrorDetail(_status: number, body: string): string { return body.slice(0, 240); }
   get endpointIdentity(): string { return this.baseUrl; }
@@ -406,13 +422,15 @@ export class Jev implements AskClient {
         continue;
       }
       await this.pacer.take(estimated, signal);
-      let permit: Readonly<SendPermit> | undefined;
+      let releaseSlot: (() => void) | undefined;
+      let release: (() => void) | undefined;
       try {
-        permit = this.control.reserve(estimated, this.estimateUsd(estimated), signal);
-        await this.control.authorize(permit, signal);
+        if (this.reserveSlot) releaseSlot = await this.reserveSlot(signal);
+        release = await this.control.reserve(estimated, this.estimateUsd(estimated), signal);
         signal.throwIfAborted();
       } catch (error) {
-        if (permit) this.control.release(permit);
+        release?.();
+        releaseSlot?.();
         this.pacer.settle(estimated, 0);
         throw error;
       }
@@ -443,10 +461,11 @@ export class Jev implements AskClient {
         text = await res.text();
       } catch (cause) {
         signal.throwIfAborted();
+        const htmlBlock = res.status === 403 && res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html";
         readError = new JevError(`HTTP ${res.status}: could not read response body`, {
           cause,
           status: res.status,
-          kind: res.ok ? "transient" : Jev.classify(res.status, ""),
+          kind: res.ok ? "transient" : htmlBlock ? "other" : Jev.classify(res.status, ""),
         });
       } finally {
         clearTimeout(timer);
@@ -500,21 +519,32 @@ export class Jev implements AskClient {
       return await this.ask(state, questions, untilRefused);
     } catch (err: unknown) {
       if (!(err instanceof JevError) || err.kind !== "too_big" || names.length < 2) throw err;
-      this.splits += 1;
-      const half = Math.ceil(names.length / 2);
-      const merged: SystemOneResponse = {
-        answers: {},
-        usage: { input_tokens: 0, output_tokens: 0 },
-      };
-      for (const part of [names.slice(0, half), names.slice(half)]) {
-        const subset = Object.fromEntries(part.map((n) => [n, questions[n]]));
-        const res = await this.askSplitting(state, subset, untilRefused);
-        Object.assign(merged.answers!, res.answers);
-        merged.usage!.input_tokens! += res.usage?.input_tokens ?? 0;
-        merged.usage!.output_tokens! += res.usage?.output_tokens ?? 0;
-      }
-      return merged;
+      return this.askParts(state, questions, Math.ceil(names.length / 2), untilRefused);
     }
+  }
+
+  protected async askParts(state: unknown, questions: Record<string, Question>, size: number, untilRefused?: AbortSignal) {
+    const entries = Object.entries(questions);
+    const merged: SystemOneResponse = { answers: {}, usage: { input_tokens: 0, output_tokens: 0 } };
+    const collect = (part: SystemOneResponse) => {
+      Object.assign(merged.answers!, part.answers);
+      merged.usage!.input_tokens! += part.usage?.input_tokens ?? 0;
+      merged.usage!.output_tokens! += part.usage?.output_tokens ?? 0;
+      if (part.model) merged.model = part.model;
+    };
+    this.splits += Math.ceil(entries.length / size) - 1;
+    for (let i = 0; i < entries.length; i += size) {
+      try {
+        untilRefused?.throwIfAborted();
+        collect(await this.askSplitting(state, Object.fromEntries(entries.slice(i, i + size)), untilRefused));
+      } catch (error) {
+        if (!(error instanceof JevError) || error.kind !== "auth") throw error;
+        if (error instanceof SplitRefusal) collect(error.completed);
+        if (!Object.keys(merged.answers!).length) throw error;
+        throw new SplitRefusal(error instanceof SplitRefusal ? error.refusal : error, merged);
+      }
+    }
+    return merged;
   }
 }
 

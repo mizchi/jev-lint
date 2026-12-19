@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { Jev } from "../src/jev.ts";
+import { RequestControl } from "../src/request-control.ts";
 import { testAsync } from "./harness.ts";
 
 const questions = { q: { type: "noul" as const, instructions: {}, criteria: { true: "yes", false: "no" } } };
@@ -16,9 +17,23 @@ await testAsync("request-control: consent is checked again for every outbound re
   assert.equal(checked, 2);
 });
 
+await testAsync("request-control: authorize enforces budgets and releases a denied permit", async () => {
+  const blocked = new RequestControl({ budget: { maxRequests: 0 } });
+  await assert.rejects(blocked.authorize(1, 0), /budget/);
+  let allowed = false;
+  const control = new RequestControl({
+    budget: { maxRequests: 1 },
+    beforeSend: async () => { if (!allowed) throw new Error("withdrawn"); },
+  });
+  await assert.rejects(control.authorize(1, 0), /withdrawn/);
+  allowed = true;
+  await control.authorize(1, 0);
+  await assert.rejects(control.authorize(1, 0), /budget/);
+});
+
 await testAsync("request-control: refused consent returns only the unsent reservation", async () => {
   const state = { source: "x".repeat(3000) };
-  for (const budget of [{ maxRequests: 1 }, { maxInputTokens: 1300 }, { maxUsd: 0.00006 }]) {
+  for (const budget of [{ maxRequests: 2 }, { maxInputTokens: 2300 }, { maxUsd: 0.0001 }]) {
     const permits = new Set<number>();
     let sends = 0;
     const client = new Jev({
@@ -26,14 +41,15 @@ await testAsync("request-control: refused consent returns only the unsent reserv
       beforeSend: async ({ request }) => {
         assert.ok(!permits.has(request));
         permits.add(request);
-        if (permits.size === 1) throw new Error("withdrawn");
+        if (permits.size === 2) throw new Error("withdrawn");
       },
       fetch: async () => { sends++; return Response.json({ answers: {} }); },
     });
+    await client.ask(state, questions);
     await assert.rejects(client.ask(state, questions), /withdrawn/);
     await client.ask(state, questions);
     await assert.rejects(client.ask(state, questions), /budget/);
-    assert.equal(sends, 1);
+    assert.equal(sends, 2);
   }
 });
 

@@ -26,12 +26,11 @@ and `JEV_LINT_GOOGLE_ACCESS_TOKEN` before starting `npx`.
 To refresh an existing hook, review any local edits
 and repeat the corresponding `init` command with `--force`.
 
-Each writes **two files**: the hook itself, into the repository at
-`.jev-lint/hooks/<name>`, tracked and reviewable like any other file; and a
-four-line shim at `<git hooks dir>/<name>` that finds it and runs it. The
-shim is the only thing `init` ever writes outside the repository, and it
-holds no policy of its own -- delete `.jev-lint/hooks/pre-commit` and the
-shim exits 0 and says nothing, rather than failing every commit.
+Each command writes a tracked hook at `.jev-lint/hooks/<name>` and a
+shim at `<git hooks dir>/<name>`. The shim records the mode chosen at
+installation. A generated Cloud hook needs a Cloud-enabled shim to run,
+so checking out a Cloud hook after an ordinary installation skips Cloud
+review. Install each hook with `--cloud-hook` to enable it locally.
 
 Both paths are asked of git (`git rev-parse --git-path hooks`, `git
 rev-parse --show-toplevel`) rather than assumed to be `.git/hooks` and the
@@ -47,17 +46,11 @@ install time. With that flag, `init` expects the generated Cloud hook. A
 mismatch stops installation with exit 2. Review local edits before using
 `--force` to regenerate the hook in the requested mode.
 
-Git also sets hook-like environment variables for shell aliases. When an
-older hook makes a manual command indistinguishable from a hook invocation,
-jev-lint skips the Cloud request and exits 3. Pass `--model` explicitly for
-the manual run or refresh the hook.
-
-If a shim is already there and is not this tool's -- it is
-probably husky's or a task runner's -- it is left alone and the one line to
-add to it is printed, **with or without `--force`**. Git's hooks directory
-is shared, `--force` is about the body, and someone refreshing their own
-hand-edited body has not agreed to lose another tool's. Replacing it is a
-deletion you do yourself:
+Use `--force` to refresh an older installation or change modes. It
+regenerates the tracked hook and updates an unmodified jev-lint shim.
+For a custom shim or a hook owned by another manager, `init` leaves the
+file in place and prints the line to add. For example, a default install
+prints the following command.
 
 ```
 .git/hooks/pre-commit already exists and was left alone; add this line to it:
@@ -241,42 +234,47 @@ report.
 
 ## Hooks you already have
 
-If the repository uses husky, lefthook, pre-commit, pkfire or a Makefile,
-do not run `jev-lint init --pre-commit` / `--pre-push` -- those write into
-git's own hooks directory, which your hook manager already owns. Add the
-command instead, pointing it at the same two checks:
+For husky, lefthook or another hook manager, install jev-lint locally
+and run the CLI directly. Set `JEV_LINT_API_KEY_HOOK=1` in the hook to
+use API keys and skip Cloud models. For Cloud review, omit that variable
+and add `--cloud-hook` to each command.
+
+Git sets `GIT_PREFIX` for both hooks and shell aliases. When a command
+could be either and the selected Cloud model is implicit, jev-lint exits
+3 before sending. For a manual run through a Git alias, pass
+`--model google-cloud:gemini-decision-2` explicitly.
 
 ```yaml
 # lefthook.yml
 pre-commit:
   commands:
     jev-lint:
-      run: npx -y jev-lint review --staged --fail-on error && npx -y jev-lint commits --staged --fail-on error
+      run: |
+        export JEV_LINT_API_KEY_HOOK=1
+        ./node_modules/.bin/jev-lint review --staged --fail-on error &&
+        ./node_modules/.bin/jev-lint commits --staged --fail-on error
 pre-push:
   commands:
     jev-lint:
-      run: npx -y jev-lint commits '@{upstream}..HEAD' --fail-on error
+      run: JEV_LINT_API_KEY_HOOK=1 ./node_modules/.bin/jev-lint commits '@{upstream}..HEAD' --fail-on error
 ```
 
 ```pkl
 // Taskfile.pkl
 hooks {
-  ["pre-commit"] { "npx -y jev-lint review --staged --fail-on error && npx -y jev-lint commits --staged --fail-on error" }
-  ["pre-push"] { "npx -y jev-lint commits '@{upstream}..HEAD' --fail-on error" }
+  ["pre-commit"] { "export JEV_LINT_API_KEY_HOOK=1 && ./node_modules/.bin/jev-lint review --staged --fail-on error && ./node_modules/.bin/jev-lint commits --staged --fail-on error" }
+  ["pre-push"] { "JEV_LINT_API_KEY_HOOK=1 ./node_modules/.bin/jev-lint commits '@{upstream}..HEAD' --fail-on error" }
 }
 ```
 
 ```json
 // package.json, with husky
-{ "scripts": { "lint:jev": "jev-lint review --staged --fail-on error" } }
+{ "scripts": { "lint:jev": "JEV_LINT_API_KEY_HOOK=1 jev-lint review --staged --fail-on error" } }
 ```
 
-`npx -y` fetches the published package. Inside a repository that depends on
-`jev-lint`, drop the `npx -y` and let the local install answer, so the hook
-and CI agree on a version. Written this way, exit 3 does block -- the
-exit-3 handling above is what `.jev-lint/hooks/` carries, not something
-`&&`-chained commands get for free; if that matters to your hook manager,
-check `$?` the same way the shipped body does.
+These examples propagate exit 3 to the hook manager. To allow a commit
+or push with missing verdicts, handle `$?` after each invocation as in
+the generated hook.
 
 ## Making it cheaper, or quieter
 

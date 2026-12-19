@@ -398,13 +398,13 @@ function stubNpxSequence(codes: number[]): string {
   return dir;
 }
 
-await testAsync("config: the shim is four lines that find the tracked body and exit 0 quietly when there is none", async () => {
+await testAsync("config: the shim locates the tracked body and leaves the review commands there", async () => {
   const shim = hookShim();
   assert.ok(shim.startsWith("#!/bin/sh\n"));
   assert.match(shim, /\.jev-lint\/hooks/);
   assert.match(shim, /exec "\$hook"/);
   assert.match(shim, /\[ -x "\$hook" \] \|\| exit 0/, "a body deleted after the shim was installed must not break committing");
-  assert.ok(!/review --staged|jev-lint commits/.test(shim), "the shim holds no policy of its own");
+  assert.ok(!/review --staged|jev-lint commits/.test(shim));
   const dir = mkdtempSync(join(tmpdir(), "jev-lint-shim-"));
   try {
     writeFileSync(join(dir, "pre-commit"), shim);
@@ -528,7 +528,7 @@ await testAsync("config: init --pre-commit writes the body into the repository a
     assert.ok(statSync(bodyPath).mode & 0o111, "and it is executable");
     assert.equal(readFileSync(bodyPath, "utf8"), initialHook());
     assert.equal(readFileSync(shimPath, "utf8"), hookShim());
-    assert.ok(!/review --staged/.test(readFileSync(shimPath, "utf8")), "the shim holds no policy of its own");
+    assert.ok(!/review --staged/.test(readFileSync(shimPath, "utf8")));
     assert.match(fresh.out, /wrote .*\.jev-lint\/hooks\/pre-commit/);
 
     // Construct: the body already exists. Without --force, refused and left
@@ -636,12 +636,6 @@ await testAsync("config: init --pre-commit leaves a foreign hook alone and print
     assert.match(run.out, /already exists and was left alone; add this line to it/);
     assert.match(run.out, /\.jev-lint\/hooks\/pre-commit/);
 
-    // --force does not reach it either. The flag's subject is the body --
-    // this tool's own file, which someone may have hand-edited -- and
-    // git's hooks directory is shared. Someone running `--force` to
-    // refresh their body has not consented to losing husky's hook, and a
-    // flag whose name is about one file must not quietly act on another.
-    // Taking the shim over is a deletion they do themselves.
     const forced = await runInit(["init", "--pre-commit", "--force"]);
     assert.equal(forced.code, 0, forced.log);
     assert.equal(readFileSync(shimPath, "utf8"), "#!/bin/sh\nexec husky-run pre-commit\n", "still theirs");

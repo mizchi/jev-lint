@@ -560,32 +560,28 @@ export function applyConfig(
   }
 }
 
-/**
- * What goes in git's own hooks directory: nothing but a pointer.
- *
- * The hook itself lives in the repository, at `.jev-lint/hooks/<name>`,
- * where it is tracked and reads like any other file in a diff. This is the
- * only thing `init` ever writes outside the repository, and it stays four
- * lines on purpose: a fresh clone has this shim before it has the body (git
- * does not clone its own hooks directory), and a missing or
- * non-executable body must not fail a commit -- so it exits 0 silently
- * rather than erroring, which is also what protects a clone that deleted
- * `.jev-lint/hooks/` on purpose.
- */
-export function hookShim(): string {
+const apiKeyHookEnvironment = `unset JEV_LINT_GOOGLE_CLOUD_PROJECT JEV_LINT_GOOGLE_ACCESS_TOKEN
+export JEV_LINT_API_KEY_HOOK=1`;
+
+export function hookShim(cloud: boolean | null = false): string {
+  const setup = cloud === null ? "" : (cloud ? "export JEV_LINT_CLOUD_HOOK=1" : apiKeyHookEnvironment) + "\n";
   return `#!/bin/sh
 # jev-lint hook shim, written by \`jev-lint init\`. The hook itself is
 # \`.jev-lint/hooks/<name>\` in the repository, where it can be reviewed.
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 hook="$root/.jev-lint/hooks/$(basename "$0")"
 [ -x "$hook" ] || exit 0
-exec "$hook" "$@"
+${setup}exec "$hook" "$@"
 `;
 }
 
 function hookCommands(review: string, cloud: boolean) {
   const cli = cloud ? "./node_modules/.bin/jev-lint" : "npx -y jev-lint";
-  const setup = cloud ? `if [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
+  const setup = cloud ? `if [ "$JEV_LINT_CLOUD_HOOK" != 1 ]; then
+  echo "jev-lint: run init with --cloud-hook to enable Google Cloud for this hook" >&2
+  exit 0
+fi
+if [ -z "$JEV_LINT_GOOGLE_CLOUD_PROJECT" ]; then
   echo "jev-lint: no Google Cloud project set, skipping the ${review}" >&2
   exit 0
 fi
@@ -596,8 +592,7 @@ fi` : `if [ -z "$TYPESAFE_API_KEY" ] && [ -z "$TYPESAFEAI_API_KEY" ] && [ -z "$O
   echo "jev-lint: no API key in the environment, skipping the ${review}" >&2
   exit 0
 fi
-unset JEV_LINT_GOOGLE_CLOUD_PROJECT JEV_LINT_GOOGLE_ACCESS_TOKEN
-export JEV_LINT_API_KEY_HOOK=1`;
+${apiKeyHookEnvironment}`;
   const run = (args: string) => `${cli} ${args} --fail-on error${cloud ? " --cloud-hook" : ""}`;
   return { setup, run };
 }

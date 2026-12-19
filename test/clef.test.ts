@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Clef, CLEF_USD_PER_MTOK } from "../src/clef.ts";
-import { JevError, Pacer } from "../src/jev.ts";
+import { JevError, Pacer, requestSession } from "../src/jev.ts";
 import { run } from "../src/run.ts";
 import type { Question } from "../src/types.ts";
 import { noulRule } from "./builders.ts";
@@ -34,6 +34,23 @@ await testAsync("clef: Workers AI receives the same state and questions and the 
   assert.equal(client.servedModel, "clef");
   assert.equal(client.spent.inputTokens, 100);
   assert.equal(client.spent.usd, 100 / 1_000_000 * CLEF_USD_PER_MTOK.clef);
+});
+
+await testAsync("clef: a split refusal retains the first page of answers", async () => {
+  let calls = 0;
+  const client = new Clef({ accountId: "test-account", apiKey: "test-only", fetch: async (_, init) => {
+    if (++calls > 1) return new Response(null, { status: 401 });
+    const keys = Object.keys(JSON.parse(String(init?.body)).questions);
+    return Response.json({ success: true, result: {
+      model: "clef", answers: Object.fromEntries(keys.map(q => [q, { type: "noul", noul: 0.3 }])),
+      usage: { input_tokens: 100, output_tokens: 0 },
+    } });
+  } });
+  const session = requestSession(client);
+  const result = await session.askSplitting({}, questions(130));
+  assert.equal(Object.keys(result.answers!).length, 64);
+  assert.equal(session.refused, true);
+  assert.equal(calls, 2);
 });
 
 await testAsync("clef: more than 64 questions are split before sending and repeated state is billed", async () => {

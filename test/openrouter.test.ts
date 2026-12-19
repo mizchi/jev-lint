@@ -107,6 +107,43 @@ await testAsync("openrouter: a refusal releases all queued pacing slots for a la
   assert.equal(sends, 2);
 });
 
+await testAsync("openrouter: cancelling consent frees the slot for a waiting request", async () => {
+  const stop = new AbortController();
+  let sends = 0, started!: () => void;
+  const waiting = new Promise<void>(resolve => { started = resolve; });
+  const client = new OpenRouter({
+    apiKey: randomUUID(), requestIntervalMs: 5000,
+    beforeSend: async ({ request }) => {
+      if (request === 1) { started(); await new Promise<void>(() => {}); }
+    },
+    fetch: async () => { sends++; return Response.json(response()); },
+  });
+  const cancelled = client.ask({}, questions, stop.signal);
+  await waiting;
+  const next = client.ask({}, questions, AbortSignal.timeout(500));
+  await new Promise<void>(resolve => setImmediate(resolve));
+  stop.abort();
+  await assert.rejects(cancelled, /abort/i);
+  await next;
+  await assert.rejects(client.ask({}, questions, AbortSignal.timeout(20)), /timeout/i);
+  assert.equal(sends, 1);
+});
+
+await testAsync("openrouter: releasing an older slot keeps a later send paced", async () => {
+  const stop = new AbortController();
+  let sends = 0;
+  const client = new OpenRouter({ apiKey: randomUUID(), requestIntervalMs: 150,
+    beforeSend: async ({ request }) => { if (request === 1) await new Promise<void>(() => {}); },
+    fetch: async () => { sends++; return Response.json(response()); },
+  });
+  const pending = client.ask({}, questions, stop.signal);
+  await client.ask({}, questions);
+  stop.abort();
+  await assert.rejects(pending, /abort/i);
+  await assert.rejects(client.ask({}, questions, AbortSignal.timeout(20)), /timeout/i);
+  assert.equal(sends, 1);
+});
+
 await testAsync("openrouter: retries honor native pacing and queued requests honor cancellation", async () => {
   const times: number[] = [];
   const client = new OpenRouter({ apiKey: "fixture", requestIntervalMs: 40, timeoutMs: 10, fetch: async () => {

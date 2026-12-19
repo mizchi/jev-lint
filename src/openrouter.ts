@@ -21,7 +21,7 @@ export class OpenRouter extends Jev {
   readonly nativeModel: OpenRouterModel;
   private readonly billing: { usd: number };
   private readonly intervalMs: number;
-  private nextAt = 0;
+  private slot?: { until: number; released: AbortController };
   constructor({ model = "liquid/d1.2-ultra", apiKey, fetch: transport = globalThis.fetch, requestIntervalMs, ...options }: OpenRouterOptions = {}) {
     if (!Object.hasOwn(OPENROUTER_MODELS, model)) throw new JevError("unknown OpenRouter decisions model");
     const spec = OPENROUTER_MODELS[model], billing = { usd: 0 };
@@ -59,15 +59,22 @@ export class OpenRouter extends Jev {
     }
     return super.ask(state, questions, untilRefused);
   }
-  protected override async beforeRequest(signal: AbortSignal): Promise<void> {
+  protected override async reserveSlot(signal: AbortSignal) {
+    if (!this.intervalMs) return;
     for (;;) {
       signal.throwIfAborted();
-      const now = Date.now();
-      if (now >= this.nextAt) {
-        this.nextAt = now + this.intervalMs;
-        return;
+      const previous = this.slot, now = Date.now();
+      if (!previous || now >= previous.until) {
+        const slot = this.slot = { until: now + this.intervalMs, released: new AbortController() };
+        return () => {
+          if (this.slot !== slot) return;
+          this.slot = undefined;
+          slot.released.abort();
+        };
       }
-      await this.waitForRequest(this.nextAt - now, signal);
+      const released = previous.released.signal;
+      try { await this.waitForRequest(previous.until - now, AbortSignal.any([signal, released])); }
+      catch (error) { if (!released.aborted) throw error; }
     }
   }
   override async askSplitting(state: unknown, questions: Record<string, Question>, untilRefused?: AbortSignal): Promise<SystemOneResponse> {

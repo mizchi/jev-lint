@@ -43,7 +43,12 @@ export class RequestControl {
     this.signal = signals.length ? AbortSignal.any(signals) : new AbortController().signal;
   }
 
-  reserve(tokens: number, usd: number, signal: AbortSignal): Readonly<SendPermit> {
+  async authorize(tokens: number, usd: number, signal = this.signal): Promise<void> {
+    await this.reserve(tokens, usd, signal);
+  }
+
+  async reserve(tokens: number, usd: number, signal = this.signal): Promise<() => void> {
+    if (signal !== this.signal) signal = AbortSignal.any([signal, this.signal]);
     signal.throwIfAborted();
     if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
     const budget = this.options.budget;
@@ -52,18 +57,24 @@ export class RequestControl {
     this.requests++;
     this.tokens += tokens;
     this.usd += usd;
-    return Object.freeze({ request: ++this.permitId, estimatedInputTokens: tokens, estimatedUsd: usd });
-  }
-
-  async authorize(permit: Readonly<SendPermit>, signal: AbortSignal): Promise<void> {
-    if (this.options.beforeSend) await abortable(this.options.beforeSend(permit), signal);
-    if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
-  }
-
-  release(permit: Readonly<SendPermit>): void {
-    this.requests--;
-    this.tokens -= permit.estimatedInputTokens;
-    this.usd -= permit.estimatedUsd;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      this.requests--;
+      this.tokens -= tokens;
+      this.usd -= usd;
+    };
+    const permit = Object.freeze({ request: ++this.permitId, estimatedInputTokens: tokens, estimatedUsd: usd });
+    try {
+      if (this.options.beforeSend) await abortable(this.options.beforeSend(permit), signal);
+      signal.throwIfAborted();
+      if (Date.now() >= this.deadline) throw new Error("request time budget exhausted");
+      return release;
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
 
   async wait(ms: number, signal = this.signal): Promise<void> {

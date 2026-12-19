@@ -5,11 +5,11 @@
  * JEV_LINT_CACHE sits between flags and the file so a backend can select its
  * own verdict cache without changing the project's committed configuration.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DEFAULT_CACHE_PATH, OLD_CACHE_PATH } from "../cache.ts";
 import { CLOUD_ACCESS_TOKEN_ENV, isCloudModel } from "../google-cloud.ts";
-import { applyConfig, findConfig, initialHook, initialPushHook, loadConfig, precommitRules, resolveModelSelection, type Config, type LoadedConfig, type ModelSelection } from "../config.ts";
+import { applyConfig, findConfig, loadConfig, precommitRules, resolveModelSelection, type Config, type LoadedConfig, type ModelSelection } from "../config.ts";
 import type { Log, Options } from "./args.ts";
 import { createModelClient, modelCachePath, modelSpec, type ModelSpec } from "../model.ts";
 import { FREE_DECIDER, OPENROUTER_JEV } from "../openrouter.ts";
@@ -47,19 +47,10 @@ export interface Context {
 }
 
 export function apiKeyHookMode(opts: Options, command: string): "marked" | "ambiguous" | null {
-  if (opts.cloudHook || (command !== "review" && command !== "commits")) return null;
-  const hook = opts.staged ? "pre-commit" : command === "commits" && opts.paths[0] === "@{upstream}..HEAD" ? "pre-push" : null;
-  if (!hook) return null;
+  if (command !== "review" && command !== "commits") return null;
   if (process.env.JEV_LINT_API_KEY_HOOK === "1") return "marked";
-  if (process.env.GIT_PREFIX === undefined || opts.failOn !== "error" || opts.model !== null) return null;
-  try {
-    const body = readFileSync(join(".jev-lint", "hooks", hook), "utf8");
-    const generate = hook === "pre-commit" ? initialHook : initialPushHook;
-    if (body === generate(false) || body === generate(true)) return null;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-  }
-  return "ambiguous";
+  if (opts.cloudHook || opts.model !== null) return null;
+  return process.env.GIT_PREFIX === undefined ? null : "ambiguous";
 }
 
 export function resolveContext(opts: Options, rest: string[], log: Log, { ledgerMigration = false, precommit = false, apiKeyHook = false }: {
