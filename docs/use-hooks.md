@@ -27,9 +27,11 @@ and repeat the corresponding `init` command with `--force`.
 
 Each command writes a tracked hook at `.jev-lint/hooks/<name>` and a
 shim at `<git hooks dir>/<name>`. Run `init` with `--cloud-hook` for each
-hook in each worktree that should use Cloud. The shim checks for a local
-file at `git rev-parse --git-path jev-lint-cloud-<name>` before enabling
-Cloud. Repositories sharing a hooks directory and linked worktrees keep
+hook in each worktree that should use Cloud. The installer saves the
+approved script at `git rev-parse --git-path jev-lint-cloud-<name>`.
+The shim runs that local copy with Cloud access only while the tracked
+hook matches it byte for byte. An older or edited hook runs in API key
+mode. Repositories sharing a hooks directory and linked worktrees keep
 separate permissions. Reinstalling a hook without `--cloud-hook` and with
 `--force` revokes its permission in the current worktree.
 
@@ -52,6 +54,9 @@ regenerates the tracked hook and updates an unmodified jev-lint shim.
 After replacing a shared older shim, repeat the Cloud installation in
 each checkout that needs it. For a custom shim or a hook owned by another
 manager, `init` leaves the file in place and prints the line to add.
+Replace any previous Cloud line with the new one. It skips the review
+if permission is absent or the tracked hook has changed.
+
 For example, a default install prints the following command.
 
 ```
@@ -239,7 +244,9 @@ report.
 For husky, lefthook or another hook manager, install jev-lint locally
 and run the CLI directly. Set `JEV_LINT_API_KEY_HOOK=1` in the hook to
 use API keys and skip Cloud models. For Cloud review, omit that variable
-and add `--cloud-hook` to each command.
+and add `--cloud-hook` to each command. This applies to `review`, `commits`
+and `run` with a commit or change rule, for example
+`jev-lint run git/diff-follows-instructions --staged --cloud-hook`.
 
 Git sets `GIT_PREFIX` for both hooks and shell aliases. When a command
 could be either and the selected Cloud model is implicit, jev-lint exits

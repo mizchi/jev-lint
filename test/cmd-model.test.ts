@@ -105,7 +105,7 @@ await testAsync("cmd-model: installed Cloud hooks run the local CLI only for the
         writeFileSync(".jev-lint.yaml", `model: ${model}\napiKeyEnv: JEV_TEST_GOOGLE_KEY\nrules: { typescript/fn-name-promises: on, git/commit-message-describes-diff: on, git/diff-follows-instructions: on }\n`);
         const result = spawnSync("sh", [`.git/hooks/${hook}`], { encoding: "utf8", env: { ...process.env,
           TYPESAFE_API_KEY: "", TYPESAFEAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "",
-          JEV_LINT_GOOGLE_CLOUD_PROJECT: project, JEV_LINT_MODEL: cloudModel } });
+          JEV_LINT_GOOGLE_CLOUD_PROJECT: project, JEV_LINT_MODEL: cloudModel, JEV_LINT_API_KEY_HOOK: "1" } });
         assert.equal(result.status, expected, result.stderr);
         return readFileSync("sent", "utf8");
       };
@@ -186,6 +186,9 @@ await testAsync("cmd-model: third-party Git hooks require Cloud opt-in even with
     for (const [hook, command] of [
       ["pre-commit", "review --staged"], ["pre-commit", "commits --staged"],
       ["pre-push", "review --base base"], ["pre-push", "commits '@{upstream}..HEAD'"],
+      ["pre-commit", "run git/diff-follows-instructions --staged"],
+      ["pre-push", "run git/commit-message-describes-diff '@{upstream}..HEAD'"],
+      ["pre-push", `run --file "${shippedRulesPath()}/git/commit-message-describes-diff/rule.yml" '@{upstream}..HEAD'`],
     ]) {
       const invoke = (prefix: string, flags: string) => {
         writeFileSync("sent", "");
@@ -195,6 +198,7 @@ await testAsync("cmd-model: third-party Git hooks require Cloud opt-in even with
       };
       assert.equal(invoke("", ""), "");
       assert.equal(invoke("unset GIT_PREFIX; JEV_LINT_API_KEY_HOOK=1", ""), "");
+      assert.equal(invoke("JEV_LINT_API_KEY_HOOK=1", "--cloud-hook --model openrouter:typesafe/jev-1.14"), "");
       assert.match(invoke("", "--cloud-hook"), /aiplatform\.googleapis\.com/, command);
     }
   });
@@ -257,6 +261,14 @@ exec "${process.execPath}" --experimental-strip-types hook.mjs "$@"
       assert.equal(existsSync("calls"), false);
       writeFileSync(".jev-lint.yaml", "model: google:gemini-decision-2\napiKeyEnv: JEV_TEST_GOOGLE_KEY\n" + rules);
       git("hook", "run", hook);
+      assert.match(readFileSync("sent", "utf8"), /generativelanguage\.googleapis\.com/);
+      const tracked = `.jev-lint/hooks/${hook}`;
+      const previous = readFileSync(tracked, "utf8");
+      assert.equal((await cli(["init", `--${hook}`, "--cloud-hook", "--force", "--json"])).code, 0);
+      writeFileSync(tracked, previous);
+      writeFileSync("sent", "");
+      git("hook", "run", hook);
+      assert.equal(readFileSync("npx-cloud", "utf8"), "");
       assert.match(readFileSync("sent", "utf8"), /generativelanguage\.googleapis\.com/);
     }
   });

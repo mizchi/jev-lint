@@ -567,19 +567,35 @@ export function cloudGrant(hook: string): string {
   return `jev-lint-cloud-${hook}`;
 }
 
+const findGrant = `grant=$(git rev-parse --git-path "${cloudGrant('${hook##*/}')}" 2>/dev/null) || grant=`;
+const runApprovedHook = `if [ -f "$grant" ] && cmp -s "$grant" "$hook"; then unset JEV_LINT_API_KEY_HOOK; JEV_LINT_CLOUD_HOOK=1 exec sh "$grant" "$@"; fi`;
+
+export function customCloudHook(name: string): string {
+  return `(hook="$(git rev-parse --show-toplevel)"/.jev-lint/hooks/${name}; [ -x "$hook" ] || exit 0; ${findGrant}; ${runApprovedHook})`;
+}
+
 export function hookShim(): string {
-  return shimWith(`grant=$(git rev-parse --git-path "${cloudGrant('${hook##*/}')}" 2>/dev/null) || grant=
+  return shimWith(`${findGrant}
+${runApprovedHook}
+unset JEV_LINT_CLOUD_HOOK
+${apiKeyHookEnvironment}
+`);
+}
+
+function legacyWorktreeShim(environment: string): string {
+  return shimWith(`${findGrant}
 if [ -f "$grant" ]; then
   export JEV_LINT_CLOUD_HOOK=1
 else
   unset JEV_LINT_CLOUD_HOOK
-  ${apiKeyHookEnvironment.replaceAll("\n", "\n  ")}
+  ${environment.replaceAll("\n", "\n  ")}
 fi
 `);
 }
 
 export function isLegacyShim(installed: string): boolean {
-  return ["", "export JEV_LINT_CLOUD_HOOK=1\n", apiKeyHookEnvironment + "\n"].some(setup => installed === shimWith(setup));
+  return installed === legacyWorktreeShim(apiKeyHookEnvironment)
+    || ["", "export JEV_LINT_CLOUD_HOOK=1\n", apiKeyHookEnvironment + "\n"].some(setup => installed === shimWith(setup));
 }
 
 function shimWith(setup: string): string {
